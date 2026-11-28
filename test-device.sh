@@ -105,6 +105,16 @@ assert_text() {
   return 1
 }
 
+# PASS if FireFrame's quick menu, as HomeService prints it in its dump, has one of the |-separated texts.
+# uiautomator can't read it: it is drawn in HomeService's overlay window.
+assert_dump() {
+  txt=$(tv "dumpsys activity service $PKG/.HomeService")
+  has_any "$txt" "$1" && return 0
+  echo "    not in HomeService dump: $1"
+  [ "$VERBOSE" = 1 ] && printf '%s\n' "$txt" | sed 's/^/      dump: /'
+  return 1
+}
+
 # Tap a top button until $3 (|-separated texts) is on screen: the first tap only focuses a button when
 # another one had the focus, the second one clicks it. Never more than two taps.
 tap_open() {
@@ -284,12 +294,13 @@ ensure_front
 # 6. The quick menu (HUD) shows its five choices. One Back closes it, and Amazon's menu must not come back.
 case "$HUD_WAS" in Off|Aus) tv "am start -n $PKG/.MainActivity --es set hud=on" >/dev/null; sleep 3 ;; esac
 tv "am start -a com.amazon.device.settings.action.SHOW_HUD" >/dev/null; sleep 4
-check "quick menu: Profile" assert_text "Profile|Profil"
-known 28 "quick menu: Apps" assert_text "Apps"
-check "quick menu: Sleep" assert_text "Sleep|Ruhemodus"
-known 28 "quick menu: Mirror display" assert_text "Mirror display|Display duplizieren"
-check "quick menu: Settings" assert_text "Settings|Einstellungen"
+check "quick menu: Profile" assert_dump "Profile|Profil"
+check "quick menu: Apps" assert_dump "Apps"
+check "quick menu: Sleep" assert_dump "Sleep|Ruhemodus"
+check "quick menu: Mirror display" assert_dump "Mirror display|Display duplizieren"
+check "quick menu: Settings" assert_dump "Settings|Einstellungen"
 key KEYCODE_BACK
+check "FireFrame quick menu closed" assert_dump "quick menu: closed"
 check "Amazon's menu does not come back after Back" no_amazon_menu
 check "back on FireFrame after quick menu" assert_front $PKG
 check "quick menu activity closed" hud_gone

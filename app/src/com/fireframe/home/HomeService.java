@@ -402,6 +402,13 @@ public class HomeService extends AccessibilityService {
         return null;
     }
 
+    // "adb shell dumpsys activity service com.fireframe.home/.HomeService": test-device.sh reads the quick menu here,
+    // since uiautomator can't see this overlay window. Android calls dump on the main thread, like the menu's own code.
+    @Override
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter pw, String[] args) {
+        pw.print(overlay == null ? QuickMenu.DUMP_CLOSED : overlay.hud.dumpState());
+    }
+
     @Override
     public void onInterrupt() {}
 }

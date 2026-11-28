@@ -21,6 +21,8 @@ final class QuickMenu {
 
     static final int HUD_PROFILE = 0, HUD_APPS = 1, HUD_SLEEP = 2, HUD_MIRROR = 3, HUD_SETTINGS = 4;
     ViewGroup hudLayer;
+    // The tile labels as drawn, in order, while hudLayer is open: HomeService.dump prints them for test-device.sh.
+    final java.util.List<String> hudLabels = new java.util.ArrayList<>();
 
     View hudTile(int kind, String label, final int which) {
         FrameLayout t = s.focusTile(32, 1.04f);
@@ -69,9 +71,12 @@ final class QuickMenu {
         row.setPadding(s.px(15), s.px(15), s.px(15), s.px(15));
         View first = null;
         int n = 0;
+        hudLabels.clear();
         for (int i = 0; i < kinds.length; i++) {
             if (kinds[i] == HUD_SLEEP && !sleep) continue;
-            View t = hudTile(kinds[i], L.t(labels[i]), kinds[i]);
+            String label = L.t(labels[i]);
+            View t = hudTile(kinds[i], label, kinds[i]);
+            hudLabels.add(label);
             row.addView(t, new LinearLayout.LayoutParams(s.px(s.tileW()), s.px(s.tileH())));
             if (first == null) first = t;
             n++;
@@ -85,5 +90,15 @@ final class QuickMenu {
         layer.addView(bar, s.at(box[0], box[1], box[2], box[3]));
         hudLayer = layer;
         s.openLayer(layer, null, first);
+    }
+
+    // What HomeService.dump prints: "quick menu: open" and one label per line, or "quick menu: closed".
+    static final String DUMP_CLOSED = "quick menu: closed\n";
+
+    String dumpState() {
+        if (hudLayer == null) return DUMP_CLOSED;
+        StringBuilder b = new StringBuilder("quick menu: open\n");
+        for (String label : hudLabels) b.append(label).append('\n');
+        return b.toString();
     }
 }
