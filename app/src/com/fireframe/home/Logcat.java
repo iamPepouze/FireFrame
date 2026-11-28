@@ -1,5 +1,8 @@
 package com.fireframe.home;
 
+import java.util.ArrayList;
+import java.util.List;
+
 // What the logcat watcher reads in the system's logs, as Takeover events. Plain Java, so test.sh checks it.
 //
 // Event log lines name the activity coming to the front:
@@ -17,11 +20,24 @@ final class Logcat {
         String component = component(line);
         if (component == null) return null;
         if (!line.contains("am_new_intent")) {
-            int slash = component.indexOf('/');
-            String pkg = component.substring(0, slash), cls = component.substring(slash + 1);
-            return () -> t.inFront(pkg, cls);
+            String[] pc = split(component);
+            return () -> t.inFront(pc[0], pc[1]);
         }
         return isAmazonHome(component) ? t::homePressed : null;
+    }
+
+    // What the event log's lines from before the watcher started say was in front, to run on the main thread;
+    // null when they name nothing. Every resume is replayed in order, so Takeover skips the windows it ignores.
+    static Runnable backlog(Iterable<String> lines, Takeover t) {
+        final List<String[]> resumed = new ArrayList<>();
+        for (String line : lines) {
+            String component = component(line);
+            if (component != null && !line.contains("am_new_intent")) resumed.add(split(component));
+        }
+        if (resumed.isEmpty()) return null;
+        return () -> {
+            for (String[] r : resumed) t.seenInFront(r[0], r[1]);
+        };
     }
 
     // The same for a line of the Back key filter (readKeys in HomeWatcher).
@@ -37,6 +53,12 @@ final class Logcat {
             if (part.indexOf('/') > 0) return part.trim();
         }
         return null;
+    }
+
+    // "package/class" as {package, class}.
+    private static String[] split(String component) {
+        int slash = component.indexOf('/');
+        return new String[] {component.substring(0, slash), component.substring(slash + 1)};
     }
 
     static boolean isAmazonHome(String component) {

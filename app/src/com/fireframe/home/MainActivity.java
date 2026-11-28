@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ViewTreeObserver;
 
 // FireFrame as an app: the Home screen in a window of its own. See HomeScreen for everything else.
@@ -59,16 +61,40 @@ public class MainActivity extends Activity {
         });
     }
 
-    // Fire TV starts on Amazon's home screen; this opens FireFrame as soon as the TV has booted, or FireFrame has updated.
+    // Fire TV starts on Amazon's home screen; this opens FireFrame once the TV has booted (Boot start), or FireFrame
+    // has updated. Fire OS can say it has booted a minute after the TV is usable: by then the user may be in an
+    // app, and Boot start leaves it alone (Takeover.mayBootStart).
     public static class Boot extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent i) {
-            HomeWatcher.start(c);
+            final Context app = c.getApplicationContext();
+            HomeWatcher.start(app);
             // A new version likely fixes whatever crashed, so an update ends the Crash guard.
-            CrashGuard guard = FireFrameApp.crashGuard(c);
-            if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) guard.updated();
-            if (guard.active(System.currentTimeMillis())) return; // after repeated crashes, leave Amazon's home screen alone
-            c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            boolean updated = Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction());
+            if (updated) FireFrameApp.crashGuard(app).updated();
+            final Takeover takeover = FireFrameApp.takeover(app);
+            if (updated || !HomeWatcher.wanted(app)) {
+                bootStart(app, takeover, updated);
+                return;
+            }
+            // Fire OS 6: the watcher only follows the event log from when it starts, so it hasn't seen what is in
+            // front yet. Read the log's backlog off the main thread, then ask on it.
+            final PendingResult result = goAsync();
+            final Handler main = new Handler(Looper.getMainLooper());
+            new Thread(() -> {
+                Runnable seen = HomeWatcher.backlog(takeover);
+                main.post(() -> {
+                    if (seen != null) seen.run();
+                    bootStart(app, takeover, false);
+                    result.finish();
+                });
+            }, "FireFrame boot").start();
+        }
+
+        // On the main thread, like Takeover.
+        static void bootStart(Context app, Takeover takeover, boolean updated) {
+            if (!takeover.mayBootStart(updated)) return;
+            app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
     }
 }

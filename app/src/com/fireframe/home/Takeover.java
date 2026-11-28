@@ -59,6 +59,11 @@ final class Takeover {
     private long pausedUntil, ignoreHomeUntil;
     private boolean forSettings, settingsShown;
     private boolean amazonHomeInFront; // as last seen: Amazon's HomeActivity is in front
+    // For Boot start: the last app seen in front (null while none has been), and whether it was the Amazon
+    // home screen, as a Cover sees it (Amazon's launcher, but not Fire TV's settings screens inside it).
+    private String lastInFront;
+    private boolean lastWasAmazonHome;
+    private boolean seenLive; // inFront has been heard: anything from before listening is older, and ignored
 
     // The Overlay, while a window is plugged in.
     private Window window;
@@ -93,6 +98,8 @@ final class Takeover {
 
     // An activity or window came to the front: pkg is its package, cls its class (full or as logcat writes it).
     void inFront(String pkg, String cls) {
+        remember(pkg, cls);
+        seenLive = true;
         amazonHomeInFront = pkg.equals(AMAZON_HOME) && cls.contains("HomeActivity");
         if (pkg.equals(AMAZON_HOME)) {
             // Fire TV's settings screens live in Amazon's launcher: never Cover them.
@@ -110,6 +117,19 @@ final class Takeover {
                 window.later(hideNow, HAND_OVER_MS);
             }
         }
+    }
+
+    // The same, but only remembered for Boot start: nothing is Covered and no Pause ends. For what was in front
+    // before anything was listening (the Fire OS 6 event log's backlog at boot). Ignored once inFront has been
+    // heard: that is newer.
+    void seenInFront(String pkg, String cls) {
+        if (!seenLive) remember(pkg, cls);
+    }
+
+    private void remember(String pkg, String cls) {
+        if (IGNORED.contains(pkg)) return; // pops up over what is in front, which stays in front
+        lastInFront = pkg;
+        lastWasAmazonHome = pkg.equals(AMAZON_HOME) && !cls.contains("Settings");
     }
 
     void homePressed() {
@@ -186,6 +206,14 @@ final class Takeover {
 
     boolean paused() {
         return clock.now() < pausedUntil;
+    }
+
+    // Boot start: whether FireFrame may open itself now the TV has started up, or after an update (updated).
+    // Never while the Crash guard is on. After an update, whatever is in front; otherwise only over the Amazon
+    // home screen, or when nothing has been seen in front yet: it never jumps over an app the user opened.
+    boolean mayBootStart(boolean updated) {
+        if (device.crashGuardOn()) return false;
+        return updated || lastInFront == null || lastWasAmazonHome;
     }
 
     // ---- Inside ----

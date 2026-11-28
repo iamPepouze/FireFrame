@@ -16,7 +16,9 @@ import android.os.SystemClock;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 // HomeService for Fire OS 6. Fire OS 6 (Android 7.1) never starts third-party accessibility services,
@@ -136,6 +138,24 @@ public class HomeWatcher extends Service {
             Runnable event = Logcat.key(line, takeover);
             if (event != null) main.post(event);
         });
+    }
+
+    // What the event log says was in front before the watcher started (see Logcat.backlog): the lines logcat
+    // still holds. Null when they name nothing or can't be read. Runs logcat, so never on the main thread.
+    static Runnable backlog(Takeover t) {
+        List<String> lines = new ArrayList<>();
+        Process p = null;
+        try {
+            p = Runtime.getRuntime().exec(new String[] {
+                    "logcat", "-d", "-v", "brief", "-b", "events", "am_resume_activity:I", "*:S"});
+            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            for (String line; (line = r.readLine()) != null; ) lines.add(line);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (p != null) p.destroy();
+        }
+        return Logcat.backlog(lines, t);
     }
 
     interface Lines { void line(String line); }
