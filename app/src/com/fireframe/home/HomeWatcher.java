@@ -75,9 +75,17 @@ public class HomeWatcher extends Service {
                 .setContentText("Keeps the Home button on FireFrame")
                 .setPriority(Notification.PRIORITY_MIN)
                 .build());
-        overlay = new HomeScreen(this);
-        window = OverlayWindow.systemAlert(this, overlay);
         takeover = FireFrameApp.takeover(this);
+        // Without an accessibility service there is no Quick menu, no pressing Amazon's tiles and no night veil.
+        overlay = new HomeScreen(this, new HomeScreen.Host() {
+            @Override public boolean isAppScreen() { return false; }
+            @Override public void quickMenuClosed(int which) {}
+            @Override public void menusClosed() { takeover.menusClosed(); }
+            @Override public boolean launchThroughAmazon(String label, Runnable otherwise) { return false; }
+            @Override public void finish() {}
+            @Override public void setNightVeil(float alpha) {}
+        });
+        window = OverlayWindow.systemAlert(this, overlay);
         takeover.plug(window);
         IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         f.addAction("com.amazon.tv.launcher.HOME_PRESSED");

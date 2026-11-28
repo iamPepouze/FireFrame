@@ -21,7 +21,14 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
-        screen = new HomeScreen(this);
+        screen = new HomeScreen(this, new HomeScreen.Host() {
+            @Override public boolean isAppScreen() { return true; }
+            @Override public void quickMenuClosed(int which) {}
+            @Override public void menusClosed() {} // the Overlay's menus hold it up, not the App screen's
+            @Override public boolean launchThroughAmazon(String label, Runnable otherwise) { return false; }
+            @Override public void finish() { MainActivity.this.finish(); }
+            @Override public void setNightVeil(float alpha) {} // the Overlay's copy drives it: this one sits under it
+        });
         screen.applyExtras(getIntent());
         setContentView(screen);
     }

@@ -25,7 +25,7 @@ import android.view.accessibility.AccessibilityWindowInfo;
 public class HomeService extends AccessibilityService {
     // Amazon's menu for a long press on Home (profiles, apps, sleep, mirroring, settings).
     static final String HUD_PACKAGE = "com.amazon.tv.settings.v2";
-    static HomeService running;
+    static HomeService running; // for the settings page's night mode, until #6
 
     WindowManager wm;
     HomeScreen overlay;
@@ -44,18 +44,17 @@ public class HomeService extends AccessibilityService {
 
     // Dims the whole screen, other apps included, while night mode is on for them. Not attached at all otherwise,
     // so it costs nothing outside the night. Only added once the overlay exists, so it sits above it.
-    static void setNightVeil(float alpha) {
-        HomeService s = running;
-        if (s == null || s.overlay == null) return;
+    void setNightVeil(float alpha) {
+        if (overlay == null) return;
         if (alpha <= 0) {
-            if (s.veil != null) {
-                try { s.wm.removeViewImmediate(s.veil); } catch (RuntimeException e) { /* already gone */ }
+            if (veil != null) {
+                try { wm.removeViewImmediate(veil); } catch (RuntimeException e) { /* already gone */ }
             }
-            s.veil = null;
+            veil = null;
             return;
         }
-        if (s.veil == null) {
-            View v = new View(s);
+        if (veil == null) {
+            View v = new View(this);
             v.setBackgroundColor(0xFF140A02); // the same warm dark as the overlay's own night veil
             v.setAlpha(alpha);
             WindowManager.LayoutParams vlp = new WindowManager.LayoutParams(
@@ -64,19 +63,30 @@ public class HomeService extends AccessibilityService {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_FULLSCREEN
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
-            try { s.wm.addView(v, vlp); } catch (RuntimeException e) { return; } // tried again on the next night tick
-            s.veil = v;
+            try { wm.addView(v, vlp); } catch (RuntimeException e) { return; } // tried again on the next night tick
+            veil = v;
         }
-        s.veil.setAlpha(alpha);
+        veil.setAlpha(alpha);
     }
 
     @Override
     protected void onServiceConnected() {
         running = this;
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        overlay = new HomeScreen(this);
-        window = OverlayWindow.accessibility(this, overlay);
         takeover = FireFrameApp.takeover(this);
+        overlay = new HomeScreen(this, new HomeScreen.Host() {
+            @Override public boolean isAppScreen() { return false; }
+            @Override public void quickMenuClosed(int which) { closeHud(which); }
+            @Override public void menusClosed() { takeover.menusClosed(); }
+            // On the Overlay, in the 5 seconds after Home, only Amazon's launcher can open apps right away.
+            @Override public boolean launchThroughAmazon(String label, Runnable otherwise) {
+                HomeService.this.launchThroughAmazon(label, otherwise, 0);
+                return true;
+            }
+            @Override public void finish() {}
+            @Override public void setNightVeil(float alpha) { HomeService.this.setNightVeil(alpha); }
+        });
+        window = OverlayWindow.accessibility(this, overlay);
         takeover.plug(window);
         registerReceiver(homePressed, new IntentFilter("com.amazon.tv.launcher.HOME_PRESSED"));
     }
@@ -84,7 +94,7 @@ public class HomeService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         unregisterReceiver(homePressed);
-        setNightVeil(0); // needs running, so before it is cleared below
+        setNightVeil(0);
         takeover.unplug(window);
         window.detach();
         running = null;
@@ -130,11 +140,6 @@ public class HomeService extends AccessibilityService {
 
     // The quick menu is done: -1 if it was just closed, else the choice. Amazon's menu underneath is closed too,
     // and the choice is carried out once that is out of the way.
-    static void hudClosed(int which) {
-        HomeService s = running;
-        if (s != null) s.closeHud(which);
-    }
-
     void closeHud(final int which) {
         if (!hudOpen) return;
         hudOpen = false;

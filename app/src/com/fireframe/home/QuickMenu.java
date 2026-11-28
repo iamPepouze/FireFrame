@@ -43,7 +43,7 @@ final class QuickMenu {
         t.setOnClickListener(v -> {
             hudLayer = null; // chosen, not just closed
             s.closeLayer();
-            if (s.ctx instanceof HomeService) HomeService.hudClosed(which);
+            s.host.quickMenuClosed(which);
         });
         return t;
     }

@@ -1,6 +1,5 @@
 package com.fireframe.home;
 
-import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.view.Gravity;
 import android.view.View;
@@ -75,7 +74,7 @@ final class Welcome {
 
     // A fresh install (not an update) shows the guide once.
     void startIfFresh() {
-        if (!(s.ctx instanceof Activity) || !s.layers.isEmpty() || !s.prefs.getString("welcome", "").isEmpty()) return;
+        if (!s.host.isAppScreen() || !s.layers.isEmpty() || !s.prefs.getString("welcome", "").isEmpty()) return;
         try {
             PackageInfo p = s.pm.getPackageInfo(s.ctx.getPackageName(), 0);
             if (p.firstInstallTime != p.lastUpdateTime) {
@@ -89,7 +88,7 @@ final class Welcome {
     }
 
     void start() {
-        if (!(s.ctx instanceof Activity)) return;
+        if (!s.host.isAppScreen()) return;
         s.prefs.edit().putString("welcome", "shown").apply(); // however it ends, it doesn't come back by itself
         layer = new FrameLayout(s.ctx);
         layer.addView(new GlassView(s, 0, 0xE6000000), new FrameLayout.LayoutParams(-1, -1));
