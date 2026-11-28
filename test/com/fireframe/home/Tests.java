@@ -44,15 +44,7 @@ public class Tests {
         check("Unknown text stays as it is", L.t("No such text").equals("No such text"));
         check("Format strings keep %s", String.format(L.t("Weather: %s"), "Berlin").equals("Wetter: Berlin"));
 
-        // Crash guard (CrashMath.tooMany): 3 crashes within 5 minutes switches safe mode on
-        long min = 60 * 1000, now = 100 * min;
-        check("3 crashes in 1 minute is too many", CrashMath.tooMany(new long[] {now - 50_000, now - 30_000, now - 10_000}, now));
-        check("2 crashes is not too many", !CrashMath.tooMany(new long[] {now - 30_000, now - 10_000}, now));
-        check("3 crashes spread over 10 minutes is not too many",
-                !CrashMath.tooMany(new long[] {now - 9 * min, now - 4 * min, now}, now));
-        check("crashes older than 5 minutes are ignored",
-                !CrashMath.tooMany(new long[] {now - 20 * min, now - 10 * min, now - 6 * min, now - 1 * min}, now));
-        check("no crashes is not too many", !CrashMath.tooMany(new long[0], now));
+        crashGuard();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));
@@ -113,5 +105,83 @@ public class Tests {
 
         if (failed > 0) { System.out.println(failed + " failed"); System.exit(1); }
         System.out.println("All checks passed");
+    }
+
+    // A Crash guard on a fresh in-memory store that has crashed at each of the given times.
+    static CrashGuard crashedAt(long... times) {
+        CrashGuard g = new CrashGuard(new MemoryStore());
+        for (long t : times) g.crashed(t);
+        return g;
+    }
+
+    static void crashGuard() {
+        long min = 60 * 1000, hour = 60 * min, now = 100 * min;
+
+        // The rule: 3 crashes within 5 minutes turns the guard on
+        check("3 crashes in 1 minute turn the guard on", crashedAt(now - 50_000, now - 30_000, now - 10_000).active(now));
+        check("2 crashes don't", !crashedAt(now - 30_000, now - 10_000).active(now));
+        check("3 crashes spread over 10 minutes don't", !crashedAt(now - 9 * min, now - 4 * min, now).active(now));
+        check("crashes older than 5 minutes are ignored",
+                !crashedAt(now - 20 * min, now - 10 * min, now - 6 * min, now - 1 * min).active(now));
+        check("no crashes, no guard", !crashedAt().active(now));
+
+        // Its length and saved state
+        CrashGuard g = crashedAt(now - 2 * min, now - 1 * min, now);
+        check("the guard is on until just before one hour", g.active(now + hour - 1));
+        check("and off at one hour", !g.active(now + hour));
+
+        MemoryStore s = new MemoryStore();
+        g = new CrashGuard(s);
+        for (int i = 1; i <= 7; i++) g.crashed(i * hour);
+        check("only the last 5 crash times are kept, comma separated",
+                (3 * hour + "," + 4 * hour + "," + 5 * hour + "," + 6 * hour + "," + 7 * hour).equals(s.get("crashes")));
+        check("no guard after crashes an hour apart", s.get("safe_until") == null);
+
+        s = new MemoryStore();
+        g = new CrashGuard(s);
+        g.crashed(now - 2000);
+        g.crashed(now - 1000);
+        g.crashed(now);
+        check("crash times are saved as today", ((now - 2000) + "," + (now - 1000) + "," + now).equals(s.get("crashes")));
+        check("the end time is saved as today", String.valueOf(now + hour).equals(s.get("safe_until")));
+
+        // Ending it
+        g = crashedAt(now - 2000, now - 1000, now);
+        check("a launch from the app list opens", g.mayOpen(true, now + min));
+        check("and ends the guard", !g.active(now + min));
+        g = crashedAt(now - 2000, now - 1000, now);
+        check("any other launch is refused", !g.mayOpen(false, now + min));
+        check("and keeps the guard", g.active(now + min));
+        check("with no guard, an app list launch opens", crashedAt().mayOpen(true, now));
+        check("with no guard, any other launch opens", crashedAt().mayOpen(false, now));
+        g = crashedAt(now - 2000, now - 1000, now);
+        g.updated();
+        check("an update ends the guard", !g.active(now + min));
+        s = new MemoryStore();
+        g = new CrashGuard(s);
+        g.crashed(now - 2000);
+        g.crashed(now - 1000);
+        g.crashed(now);
+        g.mayOpen(true, now);
+        check("ending the guard forgets the crashes", s.get("crashes") == null && s.get("safe_until") == null);
+
+        // Clock jumps
+        s = new MemoryStore();
+        s.put("safe_until", String.valueOf(now + 3 * 24 * hour));
+        check("an end time 3 days ahead (clock went backwards) counts as expired", !new CrashGuard(s).active(now));
+        s = new MemoryStore();
+        s.put("crashes", (now + 10 * hour) + "," + (now + 11 * hour));
+        g = new CrashGuard(s);
+        g.crashed(now);
+        check("future crash times don't count toward the rule", !g.active(now));
+        check("and are dropped on the next write", String.valueOf(now).equals(s.get("crashes")));
+        s = new MemoryStore();
+        s.put("crashes", "rubbish,,x");
+        g = new CrashGuard(s);
+        g.crashed(now);
+        check("a garbage crashes value is treated as empty", String.valueOf(now).equals(s.get("crashes")) && !g.active(now));
+        s = new MemoryStore();
+        s.put("safe_until", "rubbish");
+        check("a garbage end time is off", !new CrashGuard(s).active(now));
     }
 }

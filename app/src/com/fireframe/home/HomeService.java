@@ -48,7 +48,7 @@ public class HomeService extends AccessibilityService {
     View veil; // night mode over other apps (Look.applyNight): attached only while it is night and the setting is on
     boolean added, showing, hideWhenMenusClose, hudOpen;
     long hudClosedUntil; // while closing, Amazon's menu must not bring ours up again
-    boolean safeToasted; // the "paused" message is shown once per service lifetime
+    boolean guardToasted; // the "paused" message is shown once per service lifetime
     final Runnable hideNow = this::hide;
     // Amazon's launcher sends this, unguarded, from its own goHome. It can reach us a little before the
     // launcher's window has drawn, so we cover sooner than the accessibility event alone would let us.
@@ -171,7 +171,7 @@ public class HomeService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         // Amazon's menu window is listed as soon as it is added, before its content draws: earlier than window-state.
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            if (hudOpen || !"on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT)) || Safe.active(this)) return;
+            if (hudOpen || !"on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT)) || FireFrameApp.crashGuardOn(this)) return;
             for (AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo root = w.getRoot();
                 // The settings app has other screens too: only the quick menu has the clock id (needs flagReportViewIds).
@@ -213,7 +213,7 @@ public class HomeService extends AccessibilityService {
 
     // The quick menu: FireFrame's own version goes over Amazon's, which is closed again when this one is.
     void openHud() {
-        if (Safe.active(this)) return; // after repeated crashes, Amazon's menu is left alone
+        if (FireFrameApp.crashGuardOn(this)) return; // after repeated crashes, Amazon's menu is left alone
         if (SystemClock.elapsedRealtime() < hudClosedUntil) return; // it is being closed: its window changing isn't a new menu
         if (overlay == null || hudOpen || !attach()) return;
         hudOpen = true;
@@ -324,10 +324,10 @@ public class HomeService extends AccessibilityService {
     // Amazon's home screen opened. Cover it and bring up the FireFrame app.
     void cover() {
         if ("off".equals(Updater.prefs(this).getString("amazon_block", "on"))) return; // Amazon's home screen is left alone
-        if (Safe.active(this)) {
-            // Safe mode: Amazon's home screen stays on screen. Say so once, so it isn't a mystery.
-            if (!safeToasted) {
-                safeToasted = true;
+        if (FireFrameApp.crashGuardOn(this)) {
+            // Crash guard: Amazon's home screen stays on screen. Say so once, so it isn't a mystery.
+            if (!guardToasted) {
+                guardToasted = true;
                 android.widget.Toast.makeText(this,
                         L.t("FireFrame is paused after repeated crashes. Open it from the app list to turn it back on."),
                         android.widget.Toast.LENGTH_LONG).show();

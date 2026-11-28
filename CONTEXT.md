@@ -67,7 +67,7 @@ A stretch of time in which FireFrame doesn't Cover, started on purpose (for exam
 _Avoid_: Disable, safe mode
 
 **Crash guard**:
-After repeated crashes, FireFrame stops Covering until the user opens it from the app list or it is updated. This is not a Pause: no time limit, and Home doesn't end it.
+After 3 crashes within 5 minutes, FireFrame stops Covering, the Quick menu and the Boot start for one hour, or until the user opens it from the app list or it is updated. This is not a Pause: it lasts an hour, not ten minutes, and Home doesn't end it.
 _Avoid_: Safe mode, pause
 
 **Boot start**:
