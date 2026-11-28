@@ -29,6 +29,8 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Create a GitHub issue.
 
+Besides the triage label (`ready-for-agent` etc.), also add a type label: `bug` when it fixes wrong behaviour, `enhancement` when it adds or reshapes something, or both when it does both. This applies to issues from `/to-spec` and `/to-tickets` too.
+
 ## When a skill says "fetch the relevant ticket"
 
 Run `gh issue view --repo iamPepouze/FireFrame <number> --comments`.
