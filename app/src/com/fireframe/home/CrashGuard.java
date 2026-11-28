@@ -40,8 +40,9 @@ final class CrashGuard {
             text.append(t);
             if (now - t <= WINDOW) recent++;
         }
-        store.put(CRASHES, text.toString());
+        // The end time first: if the process dies between the two writes, the guard is still on.
         if (recent >= LIMIT) store.put(UNTIL, String.valueOf(now + LENGTH));
+        store.put(CRASHES, text.toString());
     }
 
     // Whether the guard is on. An end time more than LENGTH away means the clock went backwards: off.

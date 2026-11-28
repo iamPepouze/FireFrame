@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
         @Override
         public void onReceive(Context c, Intent i) {
             HomeWatcher.start(c);
-            // A new version likely fixes whatever crashed, so an update ends the crash guard's pause.
+            // A new version likely fixes whatever crashed, so an update ends the Crash guard.
             CrashGuard guard = FireFrameApp.crashGuard(c);
             if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) guard.updated();
             if (guard.active(System.currentTimeMillis())) return; // after repeated crashes, leave Amazon's home screen alone
