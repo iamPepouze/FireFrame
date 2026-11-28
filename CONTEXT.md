@@ -111,3 +111,17 @@ _Avoid_: Preferences screen, Fire TV settings (Amazon's, a different thing)
 **Setup guide**:
 The step-by-step introduction on a fresh install that offers a few Settings one at a time. There is also a version on the computer (`fireframe.sh setup`).
 _Avoid_: Welcome, onboarding, wizard
+
+### From the computer
+
+**Debloat**:
+Turning off Amazon's built-in apps from the computer, one Debloat group at a time. Apps are disabled, never deleted, and a record of each one is kept on the TV and on the computer.
+_Avoid_: Uninstall, remove, cleanup
+
+**Debloat group**:
+A named set of Amazon apps that Debloat can turn off together (for example safe, telemetry, alexa, primevideo). "safe" is always included; the others only when chosen.
+_Avoid_: Tier, category
+
+**Undo**:
+Putting the TV back: turning on again what Debloat turned off, and giving Home back to the Amazon home screen. It can also remove FireFrame.
+_Avoid_: Restore, reset
