@@ -2,7 +2,7 @@
 # Checks that a v* tag may become a Release: the tag matches versionName, and versionName and
 # versionCode are both higher than at the previous v* tag. The release workflow runs it first;
 # run it yourself before pushing a tag:
-#   ./release-check.sh v1.2.0.2            (the tag may not exist yet: HEAD is checked then)
+#   ./release-check.sh v<versionName>      (the tag may not exist yet: HEAD is checked then)
 # Needs a JDK and the git history with tags.
 set -e
 cd "$(dirname "$0")"

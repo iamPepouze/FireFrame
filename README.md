@@ -256,7 +256,7 @@ Settings > Updates > "Check for updates" checks right away, and Settings > Updat
 
 **Forks.** The updater follows the releases of the repo named in `app/res/values/config.xml` (`update_repo`). A fork that publishes its own releases changes it to its own `owner/name`. Releases must be signed with the same `key.jks` as the build on the TV, or Android refuses the update, so keep that file safe and never commit it.
 
-**Making a Release.** Bump `versionName` and `versionCode` in `app/AndroidManifest.xml` in a pull request, merge it, then run `./release-check.sh v1.2.0.2` and push the tag (`git tag v1.2.0.2 && git push origin v1.2.0.2`). GitHub Actions checks the version, runs the tests, builds and signs the APK and makes a Release draft. TVs can't see a draft: try it on a TV, then press Publish. The `release` environment and its secrets are described at the top of `.github/workflows/release.yml`.
+**Making a Release.** Bump `versionName` and `versionCode` in `app/AndroidManifest.xml` in a pull request, merge it, then run `./release-check.sh v<versionName>` and push the tag (`git tag v<versionName> && git push origin v<versionName>`). GitHub Actions checks the version, runs the tests, builds and signs the APK and makes a Release draft. TVs can't see a draft: try it on a TV, then press Publish. The `release` environment and its secrets are described at the top of `.github/workflows/release.yml`.
 
 On FireFrame 1.0.0 or 1.0.1, which came before the updater, update by hand once:
 
