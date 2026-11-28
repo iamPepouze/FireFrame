@@ -3,6 +3,13 @@
 Read during review. Each rule is a judgement call that shellcheck and the tests don't catch; anything a tool
 can check belongs in `check.sh` instead.
 
+## Java (`app/src`)
+
+- **Know which thread a callback runs on before handing work to another thread.** `Service.dump`,
+  `onAccessibilityEvent`, a receiver's `onReceive` and view callbacks all run on the main thread already.
+  Posting to the main looper from there and waiting for it deadlocks until the wait times out. Check the
+  Android source or docs for the callback; a guess reads plausibly in review and only fails on the TV.
+
 ## Shell (`fireframe.sh`, `test-device.sh`, `scripts/*.sh`)
 
 - **`set -e` is off inside a function called from a condition.** In `a && f`, `a || f`, `if f`, `while f`

@@ -3,6 +3,7 @@
 - `main` only takes squash-merged PRs: branch before committing (`docs/agents/issue-tracker.md#merging`).
 - Commit before `/code-review`: it reviews committed changes only.
 - `./check.sh` runs what CI's check job runs. Reviews read `CODING_STANDARDS.md`.
+- Installing a build on the TV, or a signature mismatch: `docs/agents/device.md`.
 
 ## Agent skills
 
