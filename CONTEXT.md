@@ -87,7 +87,7 @@ _Avoid_: Manual night, toggle
 ### From the internet
 
 **City**:
-The place the user picked, by name, for what depends on where the TV is: the Weather line and Night mode's Sunset. Picking it turns neither on.
+The one place the user picked, from the places that match a name they typed, for what depends on where the TV is: the Weather line and Night mode's Sunset. Shown with its region and country, so two places with the same name ("Vienna, Austria" and "Vienna, Virginia, United States") are different Cities. Its name, region and country are in FireFrame's language. Picking it turns neither on.
 _Avoid_: Weather city, location
 
 **Weather line**:
