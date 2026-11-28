@@ -67,12 +67,18 @@ keys() {
 # to draw in. Like any navigation key it is always allowed.
 home() {
   tv "input keyevent KEYCODE_HOME"
+  wait_for_fireframe
+  sleep 1
+}
+
+# Wait until FireFrame has the focus: every 0.5 s, at most 8 s. False if it never did.
+wait_for_fireframe() {
   i=0
   while [ "$i" -lt 16 ]; do
-    in_front && break
+    in_front && return 0
     sleep 0.5; i=$((i + 1))
   done
-  sleep 1
+  return 1
 }
 
 # Long OK opens move mode on a dock app: guarded like any OK.
@@ -260,25 +266,21 @@ no_amazon_home() {
 # Back from a remote. "input keyevent" doesn't reach an accessibility service's key filter (HomeService.onKeyEvent),
 # a remote's keys do: so this plugs in a virtual one, a USB HID device adb's shell may create, and unplugs it again.
 # It sends the Consumer Control usage AC Back (0x224), which Android reads as KEYCODE_BACK.
-REMOTE_BACK='{"id":1,"command":"register","name":"FireFrame test remote","vid":6353,"pid":1,"bus":"usb","descriptor":[5,12,9,1,161,1,21,0,38,255,3,25,0,42,255,3,117,16,149,1,129,0,192]}
+REMOTE_BACK_HID='{"id":1,"command":"register","name":"FireFrame test remote","vid":6353,"pid":1,"bus":"usb","descriptor":[5,12,9,1,161,1,21,0,38,255,3,25,0,42,255,3,117,16,149,1,129,0,192]}
 {"id":1,"command":"delay","duration":1500}
 {"id":1,"command":"report","report":[36,2]}
 {"id":1,"command":"delay","duration":80}
 {"id":1,"command":"report","report":[0,0]}
 {"id":1,"command":"delay","duration":300}'
 remote_back() {
-  printf '%s\n' "$REMOTE_BACK" | "$ADB" -s "$IP" shell hid - >/dev/null 2>&1
+  printf '%s\n' "$REMOTE_BACK_HID" | "$ADB" -s "$IP" shell hid - >/dev/null 2>&1
 }
 
 # Back from a remote, then wait until FireFrame has the focus (every 0.5 s, at most 8 s). Like any navigation key it
 # is always allowed.
 back_to_fireframe() {
   remote_back
-  i=0
-  while [ "$i" -lt 16 ]; do
-    in_front && return 0
-    sleep 0.5; i=$((i + 1))
-  done
+  wait_for_fireframe && return 0
   echo "    focus: $FOCUS"
   return 1
 }
@@ -418,8 +420,9 @@ home
 if tap_open 1742 94 "Amazon home screen|Amazon-Startbildschirm"; then
   keys KEYCODE_DPAD_DOWN 2
   key KEYCODE_DPAD_CENTER; sleep 2
-  check "Amazon home screen opens from the gear menu" assert_front HomeActivity
-  check "Back on Amazon's home screen brings FireFrame back" back_to_fireframe
+  # Only then does Back test anything: with FireFrame still in front it would pass at once.
+  check "Amazon home screen opens from the gear menu" assert_front HomeActivity \
+    && check "Back on Amazon's home screen brings FireFrame back" back_to_fireframe
 else
   check "gear menu offers Amazon home screen" false
 fi

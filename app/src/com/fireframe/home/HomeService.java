@@ -130,11 +130,11 @@ public class HomeService extends AccessibilityService {
         takeover.inFront(p, String.valueOf(e.getClassName()));
     }
 
-    // Many TV remotes, talking to the stick over HDMI-CEC, have no Home button that reaches it: the TV keeps Home
-    // for itself. So Back on the Amazon home screen brings FireFrame back, as the logcat watcher does on Fire OS 6
-    // (Takeover.backPressed only acts while Amazon's HomeActivity is in front). Once per press: on the key's release,
-    // when Amazon has had all of it. Not while the Overlay is up: Back there is for FireFrame's own screen (the
-    // Quick menu closing hands the remote to Amazon's menu). Every key goes on to the app in front, Back included.
+    // Back on the Amazon home screen brings FireFrame back (see Takeover.backPressed), as the logcat watcher does on
+    // Fire OS 6. Once per press, on the key's release. The filter sees each key before the app in front does, so
+    // Takeover still knows what was in front when Back was pressed: Back out of Fire TV settings onto HomeActivity
+    // doesn't Cover. Not while the Overlay is up: Back there is for FireFrame's own screen (the Quick menu closing
+    // hands the remote to Amazon's menu). Every key goes on to the app in front, Back included.
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()
