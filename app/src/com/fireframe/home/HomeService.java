@@ -23,85 +23,24 @@ import android.view.accessibility.AccessibilityWindowInfo;
 //  3. An app picked on the overlay in those 5 seconds would be held back too. So FireFrame presses
 //     that app's tile on Amazon's launcher, hidden behind the overlay: Amazon's launches aren't held.
 public class HomeService extends AccessibilityService {
-    static final String AMAZON_HOME = "com.amazon.tv.launcher";
     // Amazon's menu for a long press on Home (profiles, apps, sleep, mirroring, settings).
     static final String HUD_PACKAGE = "com.amazon.tv.settings.v2";
-    // Amazon's Appstore. On Fire OS 7 its screens are drawn by Amazon's launcher, so it pauses covering.
-    static final String APPSTORE = "com.amazon.venezia";
-    static final int SHOWN = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_FULLSCREEN;
-    static final int HIDDEN = SHOWN | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-
-    // Windows that pop up over whatever is in front without replacing it.
-    static final java.util.Set<String> IGNORED = new java.util.HashSet<>(java.util.Arrays.asList(
-            "android", "com.android.systemui", "com.amazon.tv.ime"));
-
-    // "Amazon home screen" and "Fire TV settings" in FireFrame's settings menu pause all this until
-    // Home is pressed or another app opens. Settings can pass through Amazon's launcher, so it doesn't count.
-    // Leaving settings for Amazon's home screen ends the pause too.
-    static long pausedUntil, ignoreHomeUntil;
-    static boolean forSettings, settingsShown;
     static HomeService running;
 
     WindowManager wm;
-    WindowManager.LayoutParams lp;
     HomeScreen overlay;
+    OverlayWindow window;
+    Takeover takeover;
     View veil; // night mode over other apps (Look.applyNight): attached only while it is night and the setting is on
-    boolean added, showing, hideWhenMenusClose, hudOpen;
+    boolean hudOpen;
     long hudClosedUntil; // while closing, Amazon's menu must not bring ours up again
-    boolean guardToasted; // the "paused" message is shown once per service lifetime
-    final Runnable hideNow = this::hide;
     // Amazon's launcher sends this, unguarded, from its own goHome. It can reach us a little before the
     // launcher's window has drawn, so we cover sooner than the accessibility event alone would let us.
     final BroadcastReceiver homePressed = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            // The launcher sends it when FireFrame opens Amazon's home screen, too: that isn't Home.
-            if (SystemClock.elapsedRealtime() < ignoreHomeUntil) return;
-            pausedUntil = 0;
-            cover();
+            takeover.homePressed();
         }
     };
-
-    static void pause(boolean settings) {
-        long now = SystemClock.elapsedRealtime();
-        pausedUntil = now + 10 * 60 * 1000;
-        ignoreHomeUntil = now + 2000;
-        forSettings = settings;
-        settingsShown = false;
-        hideOverlay();
-    }
-
-    static boolean isSettingsPackage(String p) {
-        return p.startsWith("com.amazon.tv.settings") || p.equals("com.android.settings");
-    }
-
-    // Apps that show up during a pause without ending it: settings, and the Appstore behind Amazon's launcher.
-    static boolean keepsPause(String p) {
-        return isSettingsPackage(p) || p.equals(APPSTORE);
-    }
-
-    static boolean paused() {
-        return SystemClock.elapsedRealtime() < pausedUntil;
-    }
-
-    // The FireFrame app is in front and drawn: the overlay can go, unless a menu is open on it.
-    static void appShown() {
-        HomeWatcher.appShown();
-        HomeService s = running;
-        if (s == null || !s.showing) return;
-        if (s.overlay.layers.isEmpty()) s.hide();
-        else s.hideWhenMenusClose = true;
-    }
-
-    static void menusClosed() {
-        HomeWatcher.menusClosed();
-        HomeService s = running;
-        if (s != null && s.hideWhenMenusClose) s.hide();
-    }
-
-    static void hideOverlay() {
-        HomeWatcher.hideOverlay();
-        if (running != null) running.hide();
-    }
 
     // Dims the whole screen, other apps included, while night mode is on for them. Not attached at all otherwise,
     // so it costs nothing outside the night. Only added once the overlay exists, so it sits above it.
@@ -134,14 +73,11 @@ public class HomeService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         running = this;
-        // The overlay window stays attached and hidden, so showing it is instant, even the first time.
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         overlay = new HomeScreen(this);
-        overlay.setVisibility(View.GONE);
-        lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, HIDDEN, PixelFormat.OPAQUE);
-        attach();
+        window = OverlayWindow.accessibility(this, overlay);
+        takeover = FireFrameApp.takeover(this);
+        takeover.plug(window);
         registerReceiver(homePressed, new IntentFilter("com.amazon.tv.launcher.HOME_PRESSED"));
     }
 
@@ -149,22 +85,10 @@ public class HomeService extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         unregisterReceiver(homePressed);
         setNightVeil(0); // needs running, so before it is cleared below
-        if (added) wm.removeViewImmediate(overlay);
-        added = false;
+        takeover.unplug(window);
+        window.detach();
         running = null;
         return super.onUnbind(intent);
-    }
-
-    // Can fail if the service is being turned off and on at that moment; show() tries again.
-    boolean attach() {
-        if (added) return true;
-        try {
-            wm.addView(overlay, lp);
-            added = true;
-        } catch (RuntimeException e) {
-            added = false;
-        }
-        return added;
     }
 
     @Override
@@ -192,39 +116,15 @@ public class HomeService extends AccessibilityService {
             if (String.valueOf(e.getClassName()).contains("HudActivity")) openHud();
             return;
         }
-        if (p.equals(AMAZON_HOME)) {
-            // Fire TV's settings screens live in Amazon's launcher: never cover them.
-            String cls = String.valueOf(e.getClassName());
-            if (cls.contains("Settings")) {
-                if (forSettings) settingsShown = true;
-                return;
-            }
-            if (settingsShown && cls.contains("HomeActivity")) pausedUntil = 0; // Back out of settings
-            cover();
-        } else if (!IGNORED.contains(p) && !p.equals(getPackageName())) {
-            if (!keepsPause(p)) pausedUntil = 0; // another app opened
-            if (showing) {
-                // Let the app have the remote now, but keep covering until it has drawn its first frame.
-                setFocusable(false);
-                overlay.postDelayed(hideNow, 600);
-            }
-        }
+        takeover.inFront(p, String.valueOf(e.getClassName()));
     }
 
     // The quick menu: FireFrame's own version goes over Amazon's, which is closed again when this one is.
     void openHud() {
         if (FireFrameApp.crashGuardOn(this)) return; // after repeated crashes, Amazon's menu is left alone
         if (SystemClock.elapsedRealtime() < hudClosedUntil) return; // it is being closed: its window changing isn't a new menu
-        if (overlay == null || hudOpen || !attach()) return;
+        if (overlay == null || hudOpen || !takeover.showForQuickMenu()) return;
         hudOpen = true;
-        overlay.removeCallbacks(hideNow);
-        if (!showing) {
-            showing = true;
-            hideWhenMenusClose = false;
-            overlay.setVisibility(View.VISIBLE);
-        }
-        setFocusable(true);
-        overlay.onShown(false);
         overlay.hud.openHud();
     }
 
@@ -240,11 +140,11 @@ public class HomeService extends AccessibilityService {
         hudOpen = false;
         hudClosedUntil = SystemClock.elapsedRealtime() + 2000;
         // The overlay stays up showing FireFrame's home, but gives up the remote so Back reaches Amazon's menu.
-        setFocusable(false);
+        takeover.unfocus();
         // Amazon only lets its own apps open the profile picker, so that one is chosen by pressing
         // the profile tile on Amazon's menu, which is still there underneath.
         if (which == QuickMenu.HUD_PROFILE && pressAmazonHud("text_profiles_label")) {
-            overlay.postDelayed(hideNow, 700);
+            takeover.hideAfter(700);
             return;
         }
         closeAmazonHud(which, 0, false);
@@ -263,7 +163,7 @@ public class HomeService extends AccessibilityService {
             overlay.postDelayed(() -> closeAmazonHud(which, tries + 1, again), 100);
             return;
         }
-        hide();
+        takeover.hide();
         if (which >= 0) overlay.postDelayed(() -> runHudChoice(which), 350);
     }
 
@@ -308,9 +208,9 @@ public class HomeService extends AccessibilityService {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     break;
                 case QuickMenu.HUD_SETTINGS:
-                    pause(true); // Amazon's settings live in its launcher: don't cover them
+                    takeover.pause(true); // Amazon's settings live in its launcher: don't cover them
                     startActivity(new Intent("amazon.intent.action.MAINSETTINGS").addCategory("android.intent.category.MAINSETTINGS")
-                            .setComponent(new ComponentName(AMAZON_HOME, "com.amazon.tv.launcher.ui.MainSettingsActivity"))
+                            .setComponent(new ComponentName(Takeover.AMAZON_HOME, "com.amazon.tv.launcher.ui.MainSettingsActivity"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     break;
                 default:
@@ -321,68 +221,20 @@ public class HomeService extends AccessibilityService {
         }
     }
 
-    // Amazon's home screen opened. Cover it and bring up the FireFrame app.
-    void cover() {
-        if ("off".equals(Updater.prefs(this).getString("amazon_block", "on"))) return; // Amazon's home screen is left alone
-        if (FireFrameApp.crashGuardOn(this)) {
-            // Crash guard: Amazon's home screen stays on screen. Say so once, so it isn't a mystery.
-            if (!guardToasted) {
-                guardToasted = true;
-                android.widget.Toast.makeText(this,
-                        L.t("FireFrame is paused after repeated crashes. Open it from the app list to turn it back on."),
-                        android.widget.Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
-        if (paused()) return;
-        show();
-        startActivity(new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-    }
-
-    void show() {
-        if (overlay == null || !attach()) return;
-        overlay.removeCallbacks(hideNow);
-        boolean appearing = !showing; // Home again: back to the dock, menus closed
-        if (appearing) {
-            showing = true;
-            hideWhenMenusClose = false;
-            overlay.setVisibility(View.VISIBLE);
-        }
-        setFocusable(true);
-        overlay.onShown(appearing);
-    }
-
-    void hide() {
-        if (overlay == null || !showing || !added) return;
-        overlay.removeCallbacks(hideNow);
-        showing = false;
-        hideWhenMenusClose = false;
-        overlay.setVisibility(View.GONE);
-        setFocusable(false);
-    }
-
-    void setFocusable(boolean focusable) {
-        int flags = focusable ? SHOWN : HIDDEN;
-        if (lp.flags == flags) return;
-        lp.flags = flags;
-        wm.updateViewLayout(overlay, lp);
-    }
-
     // Opens an app by pressing its tile on Amazon's launcher, behind the overlay. Amazon's launcher can
     // start apps right away; FireFrame can't for 5 seconds after Home. Amazon's window can take a
     // moment to show up, so this tries for about a second before falling back to a normal launch.
     void launchThroughAmazon(final String label, final Runnable otherwise, final int attempt) {
         if (pressAmazonTile(label)) return;
-        if (showing && attempt < 6) overlay.postDelayed(() -> launchThroughAmazon(label, otherwise, attempt + 1), 150);
+        if (takeover.overlayShowing() && attempt < 6) overlay.postDelayed(() -> launchThroughAmazon(label, otherwise, attempt + 1), 150);
         else otherwise.run();
     }
 
     boolean pressAmazonTile(String label) {
-        if (!showing || label == null) return false;
+        if (!takeover.overlayShowing() || label == null) return false;
         for (AccessibilityWindowInfo w : getWindows()) {
             AccessibilityNodeInfo root = w.getRoot();
-            if (root == null || !AMAZON_HOME.contentEquals(root.getPackageName())) continue;
+            if (root == null || !Takeover.AMAZON_HOME.contentEquals(root.getPackageName())) continue;
             AccessibilityNodeInfo tile = find(root, label.toLowerCase());
             if (tile != null && tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
         }

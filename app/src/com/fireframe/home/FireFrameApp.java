@@ -2,10 +2,43 @@ package com.fireframe.home;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.widget.Toast;
 
 // Runs before any screen. Tells the Crash guard about each crash, then lets Android's own handler do the rest.
 // It is also where the rest of the app gets the Crash guard, on FireFrame's saved values and the wall clock.
 public class FireFrameApp extends Application {
+    private static Takeover takeover;
+
+    // The process's one Home takeover, on FireFrame's Settings, the Crash guard and the uptime clock.
+    // Main thread only, like Takeover itself.
+    static Takeover takeover(Context c) {
+        if (takeover == null) {
+            final Context app = c.getApplicationContext();
+            takeover = new Takeover(app.getPackageName(), SystemClock::elapsedRealtime, new Takeover.Device() {
+                @Override public boolean amazonBlockOff() {
+                    return "off".equals(Updater.prefs(app).getString("amazon_block", "on"));
+                }
+
+                @Override public boolean crashGuardOn() {
+                    return FireFrameApp.crashGuardOn(app);
+                }
+
+                @Override public void openAppScreen() {
+                    app.startActivity(new Intent(app, MainActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                }
+
+                @Override public void sayCrashGuard() {
+                    Toast.makeText(app, L.t("FireFrame is paused after repeated crashes. Open it from the app list to turn it back on."),
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        return takeover;
+    }
+
     static CrashGuard crashGuard(Context c) {
         return new CrashGuard(PrefsStore.of(c));
     }

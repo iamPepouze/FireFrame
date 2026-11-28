@@ -36,7 +36,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (screen == null) return; // finished in onCreate by the crash guard, see there
-        HomeService.pausedUntil = 0;
+        final Takeover takeover = FireFrameApp.takeover(this);
+        takeover.appScreenResumed();
         HomeWatcher.start(this);
         screen.onShown(false);
         screen.post(screen.welcome::startIfFresh);
@@ -45,7 +46,7 @@ public class MainActivity extends Activity {
         screen.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
                 screen.getViewTreeObserver().removeOnPreDrawListener(this);
-                screen.postDelayed(HomeService::appShown, 150);
+                screen.postDelayed(takeover::appScreenDrawn, 150);
                 return true;
             }
         });

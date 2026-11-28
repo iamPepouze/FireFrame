@@ -95,7 +95,7 @@ public class HomeScreen extends FrameLayout {
 
     // Other home screens, and Fire OS internals that list themselves as apps, never show up.
     static final Set<String> HIDDEN = new HashSet<>(Arrays.asList(
-        HomeService.AMAZON_HOME, "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
+        Takeover.AMAZON_HOME, "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
         "com.google.android.leanbacklauncher",
         "com.amazon.ftv.profilepicker", "com.amazon.ftv.screensaver", "com.amazon.ssm",
         "com.amazon.vizzini.ftvcds", "com.android.providers.downloads.ui"));
@@ -554,8 +554,8 @@ public class HomeScreen extends FrameLayout {
     void launch(final String p, String label) {
         noteRecent(p);
         // The Appstore's screens are Amazon's launcher on Fire OS 7: leave them alone until Home.
-        if (p.equals(HomeService.APPSTORE)) {
-            HomeService.pause(false);
+        if (p.equals(Takeover.APPSTORE)) {
+            FireFrameApp.takeover(ctx).pause(false);
             startApp(p);
             return;
         }
@@ -869,7 +869,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     boolean canUninstall(String p) {
-        return !p.equals(ctx.getPackageName()) && !p.equals(HomeService.AMAZON_HOME) && !isSystem(p);
+        return !p.equals(ctx.getPackageName()) && !p.equals(Takeover.AMAZON_HOME) && !isSystem(p);
     }
 
     // The standard Android dialog asks for the OK.
@@ -911,24 +911,24 @@ public class HomeScreen extends FrameLayout {
     }
 
     void openSettingsMenu(final View anchor) {
-        boolean amazon = isInstalled(HomeService.AMAZON_HOME);
+        boolean amazon = isInstalled(Takeover.AMAZON_HOME);
         final List<String> items = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
         items.add(L.t("FireFrame settings"));
         actions.add(() -> settings.openSettings(anchor));
         items.add(L.t(amazon ? "Fire TV settings" : "TV settings"));
         actions.add(() -> {
-            HomeService.pause(true);
+            FireFrameApp.takeover(ctx).pause(true);
             // Amazon's own settings screen. Settings.ACTION_SETTINGS goes through Amazon's home screen on Fire OS 7 and 8.
             if (!start(new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
-                    .setPackage(HomeService.AMAZON_HOME))) start(new Intent(Settings.ACTION_SETTINGS));
+                    .setPackage(Takeover.AMAZON_HOME))) start(new Intent(Settings.ACTION_SETTINGS));
         });
         if (amazon) {
             items.add(L.t("Amazon home screen"));
             actions.add(() -> {
-                HomeService.pause(false);
+                FireFrameApp.takeover(ctx).pause(false);
                 Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                        .setPackage(HomeService.AMAZON_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        .setPackage(Takeover.AMAZON_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (!start(home)) showCaption(L.t("Amazon's home screen isn't available"));
                 else if (ctx instanceof Activity) ((Activity) ctx).finish();
             });
@@ -1101,7 +1101,7 @@ public class HomeScreen extends FrameLayout {
             settings.checkStatus = settings.installStatus = null;
         }
         if (layers.isEmpty() && appsChanged) buildDock();
-        if (layers.isEmpty() && (ctx instanceof HomeService || ctx instanceof HomeWatcher)) HomeService.menusClosed();
+        if (layers.isEmpty() && (ctx instanceof HomeService || ctx instanceof HomeWatcher)) FireFrameApp.takeover(ctx).menusClosed();
     }
 
     ViewGroup top() {
