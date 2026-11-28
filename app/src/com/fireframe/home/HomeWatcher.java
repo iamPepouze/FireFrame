@@ -46,6 +46,7 @@ public class HomeWatcher extends Service {
 
     // Only where HomeService can't run (newer Fire OS versions keep using HomeService), and only while
     // fireframe.sh install has turned it on: undo takes READ_LOGS back, the way it turns HomeService off.
+    // The split at SDK 26 is the same as the Fire OS table in scripts/adb.sh (fireos ... home): change both.
     static boolean wanted(Context c) {
         return Build.VERSION.SDK_INT < 26 && canReadLogs(c);
     }

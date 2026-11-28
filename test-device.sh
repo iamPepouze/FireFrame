@@ -18,21 +18,13 @@ VERBOSE=0
 [ "$1" = -v ] && { VERBOSE=1; shift; }
 [ -n "$1" ] || { echo "usage: ./test-device.sh [-v] <tv-ip>" >&2; exit 1; }
 IP=$1
-case "$IP" in *:*|emulator-*) ;; *) IP=$IP:5555 ;; esac
+# shellcheck source=scripts/adb.sh
+. "$(dirname "$0")/scripts/adb.sh" # adb, tv and connect, shared with fireframe.sh
+adb_setup
 
 PKG=com.fireframe.home
 XML=/sdcard/ff-test.xml # temp file for uiautomator, removed after each read
 N=0 F=0 SENT=0 FOCUS= # checks run, checks failed, OK/ENTER/taps sent, last focus line
-
-# adb lookup, same as fireframe.sh
-ADB=$(command -v adb || true)
-for a in /opt/homebrew/share/android-commandlinetools/platform-tools/adb "$HOME/Library/Android/sdk/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb"; do
-  [ -n "$ADB" ] || { [ -x "$a" ] && ADB=$a; }
-done
-[ -n "$ADB" ] || { echo "adb not found. macOS: brew install --cask android-platform-tools" >&2; exit 1; }
-
-A() { "$ADB" -s "$IP" "$@"; }
-tv() { A shell "$@" </dev/null | tr -d '\r'; } # </dev/null: adb would eat read loops
 
 # True if FireFrame is in front. FOCUS keeps the focus line for messages.
 in_front() {
@@ -159,14 +151,9 @@ finish() {
 
 # Wait up to 20 s for the TV to answer over adb.
 connect_tv() {
-  echo "If the TV asks to allow debugging, choose \"Always allow\" and press OK."
-  i=0
-  while [ $i -lt 10 ]; do
-    "$ADB" connect "$IP" >/dev/null 2>&1 || true
-    [ "$(A get-state 2>/dev/null)" = device ] && return 0
-    i=$((i + 1)); sleep 2
-  done
-  echo "    adb state: $(A get-state 2>/dev/null || echo none)"
+  connect 20 && return 0
+  state=$(adb_state)
+  echo "    adb state: ${state:-none}"
   return 1
 }
 
