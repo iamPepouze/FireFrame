@@ -10,7 +10,8 @@
 # It only presses keys, taps, opens menus and reads the screen. Every test ends on FireFrame's home screen.
 # Not "set -e": a failed check must not stop the others.
 # Safety: OK, ENTER, long press and taps are sent only while FireFrame is in front, else the run aborts (Home, exit 2).
-# Safety: navigation keys (D-pad, Back, Home) are always allowed; they are how the script gets out.
+# Safety: navigation keys (D-pad, Back, Home) are always allowed; they are how the script gets out. One Back comes
+# from a virtual remote (remote_back), which is gone again once the key is sent.
 # Safety: at most 80 OK/ENTER/long press/tap per run, then the run aborts.
 # Safety: Amazon's quick menu (HUD) does not count as FireFrame.
 set -f # the texts below contain "|" and must never be globbed
@@ -66,12 +67,18 @@ keys() {
 # to draw in. Like any navigation key it is always allowed.
 home() {
   tv "input keyevent KEYCODE_HOME"
+  wait_for_fireframe
+  sleep 1
+}
+
+# Wait until FireFrame has the focus: every 0.5 s, at most 8 s. False if it never did.
+wait_for_fireframe() {
   i=0
   while [ "$i" -lt 16 ]; do
-    in_front && break
+    in_front && return 0
     sleep 0.5; i=$((i + 1))
   done
-  sleep 1
+  return 1
 }
 
 # Long OK opens move mode on a dock app: guarded like any OK.
@@ -256,6 +263,28 @@ no_amazon_home() {
   return 0
 }
 
+# Back from a remote. "input keyevent" doesn't reach an accessibility service's key filter (HomeService.onKeyEvent),
+# a remote's keys do: so this plugs in a virtual one, a USB HID device adb's shell may create, and unplugs it again.
+# It sends the Consumer Control usage AC Back (0x224), which Android reads as KEYCODE_BACK.
+REMOTE_BACK_HID='{"id":1,"command":"register","name":"FireFrame test remote","vid":6353,"pid":1,"bus":"usb","descriptor":[5,12,9,1,161,1,21,0,38,255,3,25,0,42,255,3,117,16,149,1,129,0,192]}
+{"id":1,"command":"delay","duration":1500}
+{"id":1,"command":"report","report":[36,2]}
+{"id":1,"command":"delay","duration":80}
+{"id":1,"command":"report","report":[0,0]}
+{"id":1,"command":"delay","duration":300}'
+remote_back() {
+  printf '%s\n' "$REMOTE_BACK_HID" | "$ADB" -s "$IP" shell hid - >/dev/null 2>&1
+}
+
+# Back from a remote, then wait until FireFrame has the focus (every 0.5 s, at most 8 s). Like any navigation key it
+# is always allowed.
+back_to_fireframe() {
+  remote_back
+  wait_for_fireframe && return 0
+  echo "    focus: $FOCUS"
+  return 1
+}
+
 # Gear, then OK on the menu's first entry only: "Amazon home screen" in the same menu would leave FireFrame.
 open_settings() {
   tap_open 1742 94 "FireFrame settings|FireFrame-Einstellungen"
@@ -383,6 +412,20 @@ check "setup guide: choices" assert_seen "Set up|Einrichten"
 key KEYCODE_BACK
 check "setup guide closes with Back" assert_no_text "Welcome to FireFrame|Willkommen bei FireFrame"
 check "back on FireFrame after the guide" assert_front $PKG
+ensure_front
+
+# 7c. "Amazon home screen" (the gear menu's third entry) leaves FireFrame for Amazon's HomeActivity. Back there
+# brings FireFrame back, for remotes whose Home doesn't reach the stick.
+home
+if tap_open 1742 94 "Amazon home screen|Amazon-Startbildschirm"; then
+  keys KEYCODE_DPAD_DOWN 2
+  key KEYCODE_DPAD_CENTER; sleep 2
+  # Only then does Back test anything: with FireFrame still in front it would pass at once.
+  check "Amazon home screen opens from the gear menu" assert_front HomeActivity \
+    && check "Back on Amazon's home screen brings FireFrame back" back_to_fireframe
+else
+  check "gear menu offers Amazon home screen" false
+fi
 ensure_front
 
 # 8. Memory stays under 200 MB.

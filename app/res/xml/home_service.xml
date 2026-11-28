@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HomeService needs to know when a new screen opens and which app it belongs to, to press app
      tiles on Amazon's launcher (see launchThroughAmazon), and to press a tile of Amazon's quick menu by its
-     id (see pressAmazonHud). -->
+     id (see pressAmazonHud). It filters keys only to hear Back on the Amazon home screen (see onKeyEvent), and
+     never keeps a key from the app in front. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagRequestFilterKeyEvents"
+    android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="0" />
