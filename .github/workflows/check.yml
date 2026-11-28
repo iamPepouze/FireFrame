@@ -15,8 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: shellcheck
-        run: shellcheck -S warning -x ./*.sh scripts/*.sh test/*.sh
       - name: actionlint
         env:
           V: 1.7.12
@@ -35,8 +33,7 @@ jobs:
           SM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
           yes | "$SM" --licenses >/dev/null
           "$SM" "platforms;android-34" "build-tools;37.0.0" >/dev/null
-      - run: ./test.sh
-      - run: ./build.sh
+      - run: ./check.sh # shellcheck, tests and build: the same list as before pushing
       - name: The certificate build.sh reads back is the key it signed with
         run: |
           KEY=$(keytool -list -v -keystore key.jks -storepass fireframe -alias fireframe | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d : | tr 'A-F' 'a-f')
