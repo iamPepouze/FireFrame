@@ -147,13 +147,13 @@ public class Tests {
 
         // Ending it
         g = crashedAt(now - 2000, now - 1000, now);
-        check("a launch from the app list opens", g.opened(true, now + min));
+        check("a launch from the app list opens", g.mayOpen(true, now + min));
         check("and ends the guard", !g.active(now + min));
         g = crashedAt(now - 2000, now - 1000, now);
-        check("any other launch is refused", !g.opened(false, now + min));
+        check("any other launch is refused", !g.mayOpen(false, now + min));
         check("and keeps the guard", g.active(now + min));
-        check("with no guard, an app list launch opens", crashedAt().opened(true, now));
-        check("with no guard, any other launch opens", crashedAt().opened(false, now));
+        check("with no guard, an app list launch opens", crashedAt().mayOpen(true, now));
+        check("with no guard, any other launch opens", crashedAt().mayOpen(false, now));
         g = crashedAt(now - 2000, now - 1000, now);
         g.updated();
         check("an update ends the guard", !g.active(now + min));
@@ -162,7 +162,7 @@ public class Tests {
         g.crashed(now - 2000);
         g.crashed(now - 1000);
         g.crashed(now);
-        g.opened(true, now);
+        g.mayOpen(true, now);
         check("ending the guard forgets the crashes", s.get("crashes") == null && s.get("safe_until") == null);
 
         // Clock jumps

@@ -6,12 +6,13 @@ import java.util.ArrayList;
 // hour, so the TV goes back to Amazon's home screen instead of a broken launcher. Opening FireFrame from the
 // app list, or updating it, ends the guard at once. Plain Java, so test.sh checks it; times are passed in.
 final class CrashGuard {
-    static final String CRASHES = "crashes";       // the last few crash times, comma separated
-    static final String UNTIL = "safe_until";      // the guard is on until this time
-    static final long LENGTH = 60 * 60 * 1000;     // ms the guard stays on
-    static final long WINDOW = 5 * 60 * 1000;      // ms in which LIMIT crashes turn it on
-    static final int LIMIT = 3;
-    static final int KEEP = 5;
+    private static final String CRASHES_KEY = "crashes";  // the last few crash times, comma separated
+    private static final String END_KEY = "safe_until";   // the guard is on until this time
+    private static final long GUARD_MS = 60 * 60 * 1000;  // how long the guard stays on
+    private static final long WINDOW_MS = 5 * 60 * 1000;  // CRASH_LIMIT crashes in this long turn it on
+    private static final int CRASH_LIMIT = 3;
+    private static final int CRASHES_KEPT = 5;
+    private static final long NONE = -1;                  // parse's answer for a value that isn't a time
 
     private final Store store;
 
@@ -19,48 +20,39 @@ final class CrashGuard {
         this.store = store;
     }
 
-    // FireFrame is crashing. Remembers the time and turns the guard on after LIMIT crashes within WINDOW.
-    // Crash times after now (the clock went backwards) are dropped.
+    // FireFrame is crashing. Remembers the time and turns the guard on after CRASH_LIMIT crashes within
+    // WINDOW_MS. Crash times after now (the clock went backwards) are dropped.
     void crashed(long now) {
         ArrayList<Long> times = new ArrayList<>();
-        String saved = store.get(CRASHES);
+        String saved = store.get(CRASHES_KEY);
         for (String s : saved == null ? new String[0] : saved.split(",")) {
-            try {
-                long t = Long.parseLong(s.trim());
-                if (t <= now) times.add(t);
-            } catch (NumberFormatException ignored) {}
+            long t = parse(s);
+            if (t != NONE && t <= now) times.add(t);
         }
         times.add(now);
-        while (times.size() > KEEP) times.remove(0);
+        while (times.size() > CRASHES_KEPT) times.remove(0);
 
         StringBuilder text = new StringBuilder();
         int recent = 0;
         for (long t : times) {
             if (text.length() > 0) text.append(',');
             text.append(t);
-            if (now - t <= WINDOW) recent++;
+            if (now - t <= WINDOW_MS) recent++;
         }
         // The end time first: if the process dies between the two writes, the guard is still on.
-        if (recent >= LIMIT) store.put(UNTIL, String.valueOf(now + LENGTH));
-        store.put(CRASHES, text.toString());
+        if (recent >= CRASH_LIMIT) store.put(END_KEY, String.valueOf(now + GUARD_MS));
+        store.put(CRASHES_KEY, text.toString());
     }
 
-    // Whether the guard is on. An end time more than LENGTH away means the clock went backwards: off.
+    // Whether the guard is on. An end time more than GUARD_MS away means the clock went backwards: off.
     boolean active(long now) {
-        String saved = store.get(UNTIL);
-        if (saved == null) return false;
-        long until;
-        try {
-            until = Long.parseLong(saved.trim());
-        } catch (NumberFormatException e) {
-            return false;
-        }
-        return until > now && until - now <= LENGTH;
+        long end = parse(store.get(END_KEY));
+        return end != NONE && end > now && end - now <= GUARD_MS;
     }
 
     // The App screen is starting: whether it may open. While the guard is on only a launch from the app list
     // opens it, and that launch ends the guard (the user wants FireFrame back).
-    boolean opened(boolean fromAppList, long now) {
+    boolean mayOpen(boolean fromAppList, long now) {
         if (!active(now)) return true;
         if (!fromAppList) return false;
         end();
@@ -73,7 +65,18 @@ final class CrashGuard {
     }
 
     private void end() {
-        store.remove(CRASHES);
-        store.remove(UNTIL);
+        store.remove(CRASHES_KEY);
+        store.remove(END_KEY);
+    }
+
+    // A saved time, or NONE when it's missing or not a number.
+    private static long parse(String s) {
+        if (s == null) return NONE;
+        try {
+            long t = Long.parseLong(s.trim());
+            return t < 0 ? NONE : t;
+        } catch (NumberFormatException e) {
+            return NONE;
+        }
     }
 }

@@ -25,8 +25,11 @@ final class PrefsStore implements Store {
 
     @Override
     public String get(String key) {
-        Object v = prefs.getAll().get(key);
-        return v == null ? null : String.valueOf(v);
+        try {
+            return prefs.getString(key, null);
+        } catch (ClassCastException e) {
+            return String.valueOf(prefs.getAll().get(key)); // saved as another type by an older version
+        }
     }
 
     @Override

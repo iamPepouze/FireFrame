@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         // While the Crash guard is on only the app list opens FireFrame; anything else (Home, boot) leaves
         // Amazon's home screen alone. The app list's launch counts as the user wanting it back.
-        if (!FireFrameApp.crashGuard(this).opened(
+        if (!FireFrameApp.crashGuard(this).mayOpen(
                 getIntent().hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), System.currentTimeMillis())) {
             finish();
             return;
