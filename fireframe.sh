@@ -18,51 +18,31 @@
 # Nothing is ever deleted from the TV. Apps are disabled, and undo turns them back on.
 set -e
 cd "$(dirname "$0")"
-SELF=$(pwd)/$(basename "$0") # for the setup guide, which calls this script again
+# shellcheck source=scripts/adb.sh
+. ./scripts/adb.sh     # adb, tv, connect and the Fire OS table
+# shellcheck source=scripts/debloat.sh
+. ./scripts/debloat.sh # the reader of debloat.txt
 
 CMD=$1; IP=$2
 [ -n "$CMD" ] && [ -n "$IP" ] || { sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
-case "$IP" in *:*|emulator-*) ;; *) IP=$IP:5555 ;; esac
 
 PKG=com.fireframe.home
 SVC=$PKG/$PKG.HomeService
 LOG=disabled.txt # what debloat turned off, so undo can turn it back on (also kept on the TV)
 TVLOG=/data/local/tmp/fireframe-disabled.txt
 
-ADB=$(command -v adb || true)
-for a in /opt/homebrew/share/android-commandlinetools/platform-tools/adb "$HOME/Library/Android/sdk/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb"; do
-  [ -n "$ADB" ] || { [ -x "$a" ] && ADB=$a; }
-done
-[ -n "$ADB" ] || { echo "adb not found. macOS: brew install --cask android-platform-tools" >&2; exit 1; }
-tv() { "$ADB" -s "$IP" shell "$@" </dev/null | tr -d '\r'; } # </dev/null: adb would eat read loops
+adb_setup
 
-connect() {
-  "$ADB" connect "$IP" >/dev/null 2>&1 || true
-  state=$("$ADB" -s "$IP" get-state 2>/dev/null || true)
-  if [ "$state" != device ]; then
-    echo "Look at the TV: choose \"Always allow from this computer\" and press OK."
-    i=0
-    while [ "$state" != device ] && [ $i -lt 45 ]; do
-      sleep 2; i=$((i + 1))
-      "$ADB" connect "$IP" >/dev/null 2>&1 || true
-      state=$("$ADB" -s "$IP" get-state 2>/dev/null || true)
-    done
-  fi
-  [ "$state" = device ] || { echo "Couldn't connect to $IP. Is ADB debugging on? (Settings > My Fire TV > Developer Options)" >&2; exit 1; }
+# Connects once per run (the setup guide runs the other commands in the same run), or exits.
+connect_tv() {
+  connect 90 || { echo "Couldn't connect to $IP. Is ADB debugging on? (Settings > My Fire TV > Developer Options)" >&2; exit 1; }
   os=$(tv getprop ro.build.version.name)
   case "$os" in "Fire OS"*) ;; *) os="Android $(tv getprop ro.build.version.release)" ;; esac
   echo "Connected to $(tv getprop ro.product.model), $os"
 }
 
-# Says how well this Fire OS is known, so nobody is surprised. Fire OS 6, 7 and 8 are Android 5.1, 9 and 11.
-compat() {
-  case "$(tv getprop ro.build.version.sdk)" in
-    22) echo "Fire OS 6: works, with the differences in the README (FireFrame watches the system log for Home)." ;;
-    28) echo "Fire OS 7: tested by the project (Fire TV Stick HD, 4K Max 1st gen)." ;;
-    30) echo "Fire OS 8: tested (Fire TV Stick 4K Plus 2025, model AFTMA08C15, Fire OS 8.1.5.8 and 8.1.8.6). Updates need one OK on the TV, since Android 11 can't install silently." ;;
-    *) echo "This Android version has not been tested. It may still work; please report what you see (Issues on GitHub)." ;;
-  esac
-}
+# Says how well this Fire OS is known, so nobody is surprised (the table is in scripts/adb.sh).
+compat() { fireos "$(sdk)" message; }
 
 avail_mb() { tv cat /proc/meminfo | awk '/MemAvailable/{printf "%d", $2/1024}'; }
 
@@ -81,7 +61,7 @@ restart_tv() {
     [ "$(tv getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
     sleep 5; i=$((i + 1))
   done
-  [ "$(tv getprop sys.boot_completed 2>/dev/null)" = 1 ] || { echo "The TV did not come back over adb in five minutes. Check it, then run: ./fireframe.sh memory $IP" >&2; exit 1; }
+  [ "$(tv getprop sys.boot_completed 2>/dev/null)" = 1 ] || { echo "The TV did not come back over adb in five minutes. Check it, then run: ./fireframe.sh memory $IP" >&2; return 1; }
   echo "The TV is back. Waiting two minutes for it to settle..."
   sleep 120
   after=$(avail_mb)
@@ -113,7 +93,7 @@ do_install() {
   [ -f out/fireframe.apk ] || ./build.sh
   "$ADB" -s "$IP" install -r out/fireframe.apk
   home_on
-  if [ "$(tv getprop ro.build.version.sdk)" -ge 26 ]; then
+  if [ "$(fireos "$(sdk)" home)" = accessibility ]; then
     tv appops set $PKG REQUEST_INSTALL_PACKAGES allow # so "Update" in FireFrame's settings can install updates
   else
     # Fire OS 6 never starts HomeService, so FireFrame watches for Home itself: see HomeWatcher.
@@ -125,15 +105,62 @@ do_install() {
   echo "FireFrame is on the TV. Press Home on the remote to check it comes back."
 }
 
+# debloat [--dry-run] [--list] [--restart] [--also a,b] [--all]: the debloat command, once connected.
+debloat() {
+  groups=" safe "; dry=""; list=""; restart=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry=1 ;;
+      --list) list=1 ;;
+      --restart) restart=1 ;;
+      --all) groups=" $(debloat_groups | tr '\n' ' ') " ;;
+      --also) groups="$groups$(echo "$2" | tr ',' ' ') "; shift ;;
+    esac
+    shift
+  done
+  debloat_snapshot # the TV's package lists, read once: the lines below run in subshells
+  if [ -n "$list" ]; then
+    debloat_list # what's on and off right now, for every package in debloat.txt that this TV has
+    return 0
+  fi
+  memory
+  debloat_plan "$groups" | while read -r pkg note; do # only packages that are on: missing or already off are skipped
+    if [ -n "$dry" ]; then echo "would turn off  $pkg  ($note)"; continue; fi
+    tv "echo $pkg >> $TVLOG" # saved on the TV first, so undo works from any computer
+    if tv pm disable-user --user 0 "$pkg" 2>&1 | grep -q "new state: disabled"; then
+      echo "$pkg" >> "$LOG"; echo "turned off  $pkg  ($note)"
+    else
+      echo "Fire OS refused  $pkg"
+    fi
+  done
+  [ -n "$dry" ] && return 0
+  debloat_forget
+  # Snappier: animations at half length.
+  for k in window_animation_scale transition_animation_scale animator_duration_scale; do tv settings put global $k 0.5; done
+  echo "Animations set to 0.5x."
+  sleep 15 # Android saves package changes a few seconds later; restarting before then can undo them
+  memory
+  if [ -n "$restart" ]; then restart_tv
+  else echo "Restart the TV to apply this cleanly and clear built-up memory: ./fireframe.sh restart $IP (or Settings > My Fire TV > Restart)."; fi
+}
+
+# weather <city|off>: the weather command, once connected.
+weather() {
+  city=$(printf '%s' "$1" | tr -d "'\"\\\$\`")
+  # The TV looks the city up on open-meteo.com (a free weather service) and shows the weather under the clock.
+  tv am start -W -n $PKG/.MainActivity --es weather_city "'$city'" >/dev/null 2>&1
+  echo "Weather for $city is set. Look under the clock in a few seconds. Off: ./fireframe.sh weather <tv-ip> off"
+}
+
 case "$CMD" in
 install)
-  connect
+  connect_tv
   compat
   do_install
   ;;
 
 setup)
-  connect
+  connect_tv
   say() { printf '\n%s\n' "$*"; }
   # yes <question> <y|n>: Enter takes the default.
   yes() {
@@ -165,10 +192,9 @@ setup)
 
   say "PART 1: Amazon's built-in apps. Nothing is deleted; apps are only turned off, and 'undo' turns them back on."
   also=""
+  debloat_snapshot # read once for all the counts below
   group() { # group <name> <default y|n> <what> <what you lose>
-    n=$(grep -v '^[[:space:]]*#' debloat.txt | while read -r g p _; do
-          [ "$g" = "$1" ] && tv pm list packages -e "$p" | grep -q -x "package:$p" && echo x
-        done | wc -l | tr -d ' ')
+    n=$(debloat_count "$1")
     [ "$n" -gt 0 ] || return 0
     printf '\n== %s (%s apps on this TV) ==\n%s\nWhat you lose: %s\n' "$1" "$n" "$3" "$4"
     if yes "Turn them off?" "$2"; then also="$also${also:+,}$1"; fi
@@ -185,11 +211,11 @@ setup)
   group updates n "Automatic system updates: fewer surprises." "Security fixes. Not recommended unless you know why you want it."
   if [ -n "$also" ]; then
     say "Selected: $also"
-    yes "Show what would be turned off first?" y && sh "$SELF" debloat "$IP" --dry-run --also "$also"
+    yes "Show what would be turned off first?" y && debloat --dry-run --also "$also"
     if yes "Turn them off now?" y; then
-      sh "$SELF" debloat "$IP" --also "$also"
+      debloat --also "$also"
       say "A restart applies the changes cleanly and clears the memory built up since the TV last started."
-      yes "Restart the TV now and show the free memory before and after?" y && sh "$SELF" restart "$IP"
+      yes "Restart the TV now and show the free memory before and after?" y && restart_tv
     fi
   else
     say "Nothing selected: Amazon's apps stay as they are."
@@ -210,65 +236,16 @@ setup)
   fi
   printf '\n== Weather ==\nShows the weather under the clock. The city'"'"'s coordinates go to open-meteo.com (a free service) about every 30 minutes, which shows the TV'"'"'s IP address to it. Default: off.\n'
   printf 'City name, or Enter to skip: '; read -r city || city=""
-  [ -z "$city" ] || sh "$SELF" weather "$IP" "$city"
+  [ -z "$city" ] || weather "$city"
 
   say "Done. Your own photos as wallpaper: ./fireframe.sh wallpaper $IP <photo or folder>. Undo everything: ./fireframe.sh undo $IP"
   ;;
 
-debloat)
-  connect
-  groups=" safe "; dry=""; list=""; restart=""
-  shift 2
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --dry-run) dry=1 ;;
-      --list) list=1 ;;
-      --restart) restart=1 ;;
-      --all) groups=" $(grep -v '^[[:space:]]*#' debloat.txt | awk 'NF{print $1}' | sort -u | tr '\n' ' ') " ;;
-      --also) groups="$groups$(echo "$2" | tr ',' ' ') "; shift ;;
-    esac
-    shift
-  done
-  if [ -n "$list" ]; then
-    # What's on and off right now, for every package in debloat.txt that this TV has.
-    off=$(tv pm list packages -d); on=$(tv pm list packages -e)
-    grep -v '^[[:space:]]*#' debloat.txt | while read -r group pkg note; do
-      [ -n "$pkg" ] || continue
-      if echo "$off" | grep -q -x "package:$pkg"; then state="off"
-      elif echo "$on" | grep -q -x "package:$pkg"; then state="on "
-      else continue; fi
-      printf '%s  %-12s %s\n' "$state" "$group" "$pkg"
-    done
-    exit 0
-  fi
-  memory
-  grep -v '^[[:space:]]*#' debloat.txt | while read -r group pkg note; do
-    [ -n "$pkg" ] || continue
-    case "$groups" in *" $group "*) ;; *) continue ;; esac
-    tv pm list packages -e "$pkg" | grep -q -x "package:$pkg" || continue # missing or already off
-    note=$(echo "$note" | sed 's/^# *//')
-    if [ -n "$dry" ]; then echo "would turn off  $pkg  ($note)"; continue; fi
-    tv "echo $pkg >> $TVLOG" # saved on the TV first, so undo works from any computer
-    if tv pm disable-user --user 0 "$pkg" 2>&1 | grep -q "new state: disabled"; then
-      echo "$pkg" >> "$LOG"; echo "turned off  $pkg  ($note)"
-    else
-      echo "Fire OS refused  $pkg"
-    fi
-  done
-  if [ -z "$dry" ]; then
-    # Snappier: animations at half length.
-    for k in window_animation_scale transition_animation_scale animator_duration_scale; do tv settings put global $k 0.5; done
-    echo "Animations set to 0.5x."
-    sleep 15 # Android saves package changes a few seconds later; restarting before then can undo them
-    memory
-    if [ -n "$restart" ]; then restart_tv
-    else echo "Restart the TV to apply this cleanly and clear built-up memory: ./fireframe.sh restart $IP (or Settings > My Fire TV > Restart)."; fi
-  fi
-  ;;
+debloat) connect_tv; shift 2; debloat "$@" ;;
 
 wallpaper)
   [ -e "$3" ] || { echo "usage: ./fireframe.sh wallpaper <tv-ip> photo.jpg|folder [--slideshow <minutes>]" >&2; exit 1; }
-  connect
+  connect_tv
   tmp=$(mktemp -d)
   # Fire TV draws at 1920x1080: scale big photos down so they load fast and use little memory.
   prep() {
@@ -312,15 +289,12 @@ wallpaper)
 
 weather)
   [ -n "$3" ] || { echo "usage: ./fireframe.sh weather <tv-ip> \"Berlin\"   (or: off)" >&2; exit 1; }
-  connect
-  city=$(printf '%s' "$3" | tr -d "'\"\\\$\`")
-  # The TV looks the city up on open-meteo.com (a free weather service) and shows the weather under the clock.
-  tv am start -W -n $PKG/.MainActivity --es weather_city "'$city'" >/dev/null 2>&1
-  echo "Weather for $city is set. Look under the clock in a few seconds. Off: ./fireframe.sh weather <tv-ip> off"
+  connect_tv
+  weather "$3"
   ;;
 
 undo)
-  connect
+  connect_tv
   list=$( { [ -f "$LOG" ] && cat "$LOG"; tv cat $TVLOG 2>/dev/null; } | sort -u)
   if [ -n "$list" ]; then
     # Packages Fire OS refused to turn off were never off: their "enable" answers with an error, which is not shown.
@@ -328,13 +302,13 @@ undo)
     rm -f "$LOG"; tv rm -f $TVLOG
   else
     echo "No record of what was turned off, so turning on everything in debloat.txt."
-    grep -v '^[[:space:]]*#' debloat.txt | while read -r _ pkg note; do
-      [ -n "$pkg" ] && tv pm enable "$pkg" >/dev/null 2>&1 && echo "turned on  $pkg" || true
+    debloat_rows | while read -r _ pkg _; do
+      tv pm enable "$pkg" >/dev/null 2>&1 && echo "turned on  $pkg" || true
     done
   fi
   for k in window_animation_scale transition_animation_scale animator_duration_scale; do tv settings put global $k 1; done
   home_off
-  if [ "$(tv getprop ro.build.version.sdk)" -lt 26 ]; then
+  if [ "$(fireos "$(sdk)" home)" = logwatcher ]; then
     tv pm revoke $PKG android.permission.READ_LOGS >/dev/null 2>&1
     tv am force-stop $PKG >/dev/null 2>&1
   fi
@@ -342,9 +316,9 @@ undo)
   if [ "$3" = --uninstall ]; then "$ADB" -s "$IP" uninstall $PKG >/dev/null && echo "FireFrame removed."; fi
   ;;
 
-memory) connect; memory ;;
+memory) connect_tv; memory ;;
 
-restart) connect; restart_tv ;;
+restart) connect_tv; restart_tv ;;
 
 *) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

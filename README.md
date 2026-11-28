@@ -86,7 +86,8 @@ Settings > My Fire TV > About. Highlight the device name and press OK 7 times. G
 Install FireFrame on my Fire TV: https://github.com/dyascj/FireFrame
 My Fire TV's IP address is <ip address>. It's a <model, from Settings > My Fire TV > About>.
 
-1. Clone the repo. Read README.md, fireframe.sh and debloat.txt before running anything.
+1. Clone the repo. Read README.md, fireframe.sh, scripts/adb.sh, scripts/debloat.sh
+   and debloat.txt before running anything.
 2. Install what's missing to build it (Java 17 or newer, Android SDK, adb), as build.sh describes.
 3. Run ./fireframe.sh install <ip>. Tell me when to accept the debugging prompt on the TV.
 4. Run ./fireframe.sh debloat <ip> --dry-run and explain each group in debloat.txt in plain
