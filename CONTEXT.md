@@ -78,7 +78,7 @@ _Avoid_: HUD, Home menu
 
 **Setting**:
 A choice the user makes about how FireFrame looks or behaves, with a default: a value from a fixed list (night mode, dock size, language) or typed in (the weather city). What FireFrame keeps for itself (a moon-button override, when the weather was last fetched) is not a Setting.
-_Avoid_: Option, preference, config
+_Avoid_: Preference, config
 
 **Settings menu**:
 FireFrame's own settings screen, opened top right: pages of Settings, plus action rows that do something when pressed (Hidden apps, Check for updates, Install update, Setup guide) and hold no value.
