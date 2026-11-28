@@ -1,3 +1,9 @@
+## Workflow
+
+- `main` only takes squash-merged PRs: branch before committing (`docs/agents/issue-tracker.md#merging`).
+- Commit before `/code-review`: it reviews committed changes only.
+- `./check.sh` runs what CI's check job runs. Reviews read `CODING_STANDARDS.md`.
+
 ## Agent skills
 
 ### Issue tracker

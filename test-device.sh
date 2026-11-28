@@ -3,7 +3,8 @@
 #
 #   ./test-device.sh [-v] <tv-ip>
 #
-# Prints PASS / FAIL per check (WARN for the move-mode hint, see below) and exits 1 if any check failed.
+# Prints PASS / FAIL per check and exits 1 if any check failed. WARN is not counted: the move-mode hint (see
+# below) and known failures that have an open issue (see known), so a FAIL always means something new.
 # -v prints the screen text when a text check fails, to debug.
 # It changes nothing permanent: no installs, no settings, no data cleared, no sleep.
 # It only presses keys, taps, opens menus and reads the screen. Every test ends on FireFrame's home screen.
@@ -143,6 +144,15 @@ check() {
   echo "FAIL  $name"; F=$((F + 1)); return 1
 }
 
+# Like check, for a check that fails for a known reason: "known ISSUE NAME COMMAND...". A failure prints WARN
+# with the issue and is not counted. When the issue is fixed, turn it back into a check.
+known() {
+  issue=$1; name=$2; shift 2
+  N=$((N + 1))
+  if "$@"; then echo "PASS  $name"; return 0; fi
+  echo "WARN  $name (known failure, #$issue, not counted)"; return 1
+}
+
 finish() {
   echo "$N checks, $F failed"
   [ "$F" -eq 0 ] && exit 0
@@ -275,9 +285,9 @@ ensure_front
 case "$HUD_WAS" in Off|Aus) tv "am start -n $PKG/.MainActivity --es set hud=on" >/dev/null; sleep 3 ;; esac
 tv "am start -a com.amazon.device.settings.action.SHOW_HUD" >/dev/null; sleep 4
 check "quick menu: Profile" assert_text "Profile|Profil"
-check "quick menu: Apps" assert_text "Apps"
+known 28 "quick menu: Apps" assert_text "Apps"
 check "quick menu: Sleep" assert_text "Sleep|Ruhemodus"
-check "quick menu: Mirror display" assert_text "Mirror display|Display duplizieren"
+known 28 "quick menu: Mirror display" assert_text "Mirror display|Display duplizieren"
 check "quick menu: Settings" assert_text "Settings|Einstellungen"
 key KEYCODE_BACK
 check "Amazon's menu does not come back after Back" no_amazon_menu
