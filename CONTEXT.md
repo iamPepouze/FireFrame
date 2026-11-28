@@ -47,3 +47,29 @@ _Avoid_: Cover (that's the act of showing it), popup
 **App screen**:
 The home screen inside the FireFrame app itself. It and the Overlay must always show the same Dock.
 _Avoid_: Main activity, launcher
+
+### Keeping Home on FireFrame
+
+**Amazon home screen**:
+Amazon's own launcher, which Fire TV won't let anyone replace or turn off. FireFrame keeps it out of sight.
+_Avoid_: Stock launcher, Fire TV home
+
+**Home takeover**:
+Everything FireFrame does so that Home, or leaving an app, lands on FireFrame and not on the Amazon home screen.
+_Avoid_: Home hijack, launcher replacement
+
+**Cover**:
+To show the Overlay over the Amazon home screen the moment it comes to the front, and open the App screen behind it.
+_Avoid_: Block, hide Amazon
+
+**Pause**:
+A stretch of time in which FireFrame doesn't Cover, started on purpose (for example "Amazon home screen" or Fire TV settings in FireFrame's menu). It ends on Home, when another app opens, or after ten minutes.
+_Avoid_: Disable, safe mode
+
+**Crash guard**:
+After repeated crashes, FireFrame stops Covering until the user opens it from the app list or it is updated. This is not a Pause: no time limit, and Home doesn't end it.
+_Avoid_: Safe mode, pause
+
+**Quick menu**:
+FireFrame's own menu for a long press on Home, shown over Amazon's (profiles, apps, sleep, mirroring, settings).
+_Avoid_: HUD, Home menu
