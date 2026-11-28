@@ -60,7 +60,7 @@ jobs:
           rm -f "$KEYSTORE"
       - name: Check the APK carries the fork's certificate
         run: |
-          CERTS=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/fireframe.apk | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)
+          CERTS=$(cat out/cert.sha256) # written by build.sh, read back from the signed APK
           [ "$CERTS" = "$CERT_SHA256" ] || { echo "::error::APK signed with ${CERTS:-no certificate}, expected $CERT_SHA256. Check the KEYSTORE_BASE64 and KEYSTORE_PASS secrets." ; exit 1; }
           echo "APK_CERT=$CERTS" >> "$GITHUB_ENV"
       - name: Make the Release draft

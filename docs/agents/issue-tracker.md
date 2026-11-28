@@ -13,6 +13,10 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 **Always target the fork, `iamPepouze/FireFrame`, never upstream (`dyascj/FireFrame`).** This clone has an `upstream` remote, so pass `--repo iamPepouze/FireFrame` on every `gh issue`/`gh pr` call (the default is also pinned via `gh repo set-default`, but don't rely on it). Upstream issues and PRs are out of scope unless the user explicitly asks.
 
+## Merging
+
+PRs are squash-merged (the only method allowed), and GitHub deletes the branch after the merge. The commits of a merged branch are therefore never ancestors of `main`: to know whether a PR landed, ask `gh pr view --repo iamPepouze/FireFrame <n> --json state`, not git. `main` only takes PRs whose `check` job passed while up to date with `main`.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

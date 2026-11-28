@@ -84,7 +84,7 @@ screen_text() {
   sleep 1 # let the screen settle before reading it
   xml=""
   # uiautomator waits for the screen to be still: a fade or a wiggle can make a dump fail, so it tries three times.
-  for try in 1 2 3; do
+  for _ in 1 2 3; do
     xml=$(tv "rm -f $XML; uiautomator dump $XML >/dev/null 2>&1; cat $XML 2>/dev/null; rm -f $XML")
     [ -n "$xml" ] && break
     sleep 1.5
