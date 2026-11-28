@@ -63,6 +63,7 @@ final class Takeover {
     // home screen, as a Cover sees it (Amazon's launcher, but not Fire TV's settings screens inside it).
     private String lastInFront;
     private boolean lastWasAmazonHome;
+    private boolean seenLive; // inFront has been heard: anything from before listening is older, and ignored
 
     // The Overlay, while a window is plugged in.
     private Window window;
@@ -97,7 +98,8 @@ final class Takeover {
 
     // An activity or window came to the front: pkg is its package, cls its class (full or as logcat writes it).
     void inFront(String pkg, String cls) {
-        seenInFront(pkg, cls);
+        remember(pkg, cls);
+        seenLive = true;
         amazonHomeInFront = pkg.equals(AMAZON_HOME) && cls.contains("HomeActivity");
         if (pkg.equals(AMAZON_HOME)) {
             // Fire TV's settings screens live in Amazon's launcher: never Cover them.
@@ -118,8 +120,13 @@ final class Takeover {
     }
 
     // The same, but only remembered for Boot start: nothing is Covered and no Pause ends. For what was in front
-    // before anything was listening (the Fire OS 6 event log's backlog at boot).
+    // before anything was listening (the Fire OS 6 event log's backlog at boot). Ignored once inFront has been
+    // heard: that is newer.
     void seenInFront(String pkg, String cls) {
+        if (!seenLive) remember(pkg, cls);
+    }
+
+    private void remember(String pkg, String cls) {
         if (IGNORED.contains(pkg)) return; // pops up over what is in front, which stays in front
         lastInFront = pkg;
         lastWasAmazonHome = pkg.equals(AMAZON_HOME) && !cls.contains("Settings");

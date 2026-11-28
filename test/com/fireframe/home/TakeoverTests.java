@@ -437,5 +437,11 @@ final class TakeoverTests {
                 "I/am_resume_activity( 512): [0,456,46,com.stremio.one/.MainActivity]",
                 "I/am_resume_activity( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext]"), t).run();
         check("the Amazon home screen last in the backlog: Boot start opens", t.mayBootStart(false));
+
+        t = plugged();
+        t.inFront("com.stremio.one", "com.stremio.one.MainActivity");
+        Logcat.backlog(Arrays.asList(
+                "I/am_resume_activity( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext]"), t).run();
+        check("a backlog replayed after the live feed has spoken changes nothing", !t.mayBootStart(false));
     }
 }
