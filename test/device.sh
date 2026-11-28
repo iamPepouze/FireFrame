@@ -59,6 +59,14 @@ eq "then 1 s for the home screen to draw" "sleep 1" "$(tail -1 "$T/log")"
 reset; FRONT_AFTER=0; home
 eq "Home gives up after 8 s of 0.5 s polls" "16" "$(calls "sleep 0.5")"
 eq "and still waits the 1 s" "sleep 1" "$(tail -1 "$T/log")"
+
+remote_back() { echo "remote back" >> "$T/log"; }
+reset; FRONT_AFTER=2; back_to_fireframe
+eq "Back from the remote waits only until FireFrame has the focus" "1 2" \
+  "$(calls "remote back") $(calls "mCurrentFocus")"
+reset; FRONT_AFTER=0
+eq "Back from the remote gives up after 8 s of 0.5 s polls" "1 16" \
+  "$(back_to_fireframe >/dev/null; echo $?) $(calls "sleep 0.5")"
 FRONT_AFTER=1
 
 reset; read_screen
