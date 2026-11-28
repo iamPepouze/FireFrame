@@ -14,14 +14,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Safe.active(this)) {
-            // After repeated crashes only the app list opens FireFrame; anything else (Home, boot) leaves
-            // Amazon's home screen alone. The app list's launch counts as the user wanting it back.
-            if (!getIntent().hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) {
-                finish();
-                return;
-            }
-            Safe.clear(this);
+        // While the Crash guard is on only the app list opens FireFrame; anything else (Home, boot) leaves
+        // Amazon's home screen alone. The app list's launch counts as the user wanting it back.
+        if (!FireFrameApp.crashGuard(this).opened(
+                getIntent().hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), System.currentTimeMillis())) {
+            finish();
+            return;
         }
         screen = new HomeScreen(this);
         screen.applyExtras(getIntent());
@@ -59,8 +57,9 @@ public class MainActivity extends Activity {
         public void onReceive(Context c, Intent i) {
             HomeWatcher.start(c);
             // A new version likely fixes whatever crashed, so an update ends the crash guard's pause.
-            if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) Safe.clear(c);
-            if (Safe.active(c)) return; // after repeated crashes, leave Amazon's home screen alone
+            CrashGuard guard = FireFrameApp.crashGuard(c);
+            if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) guard.updated();
+            if (guard.active(System.currentTimeMillis())) return; // after repeated crashes, leave Amazon's home screen alone
             c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
     }

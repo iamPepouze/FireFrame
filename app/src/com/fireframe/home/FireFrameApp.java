@@ -1,16 +1,22 @@
 package com.fireframe.home;
 
 import android.app.Application;
+import android.content.Context;
 
-// Runs before any screen. Records each crash for Safe, then lets Android's own handler do the rest.
+// Runs before any screen. Tells the Crash guard about each crash, then lets Android's own handler do the rest.
 public class FireFrameApp extends Application {
+    static CrashGuard crashGuard(Context c) {
+        return new CrashGuard(PrefsStore.of(c));
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
             try {
-                Safe.recordCrash(this);
+                // The process is dying: sync, so the crash is written before it exits.
+                new CrashGuard(PrefsStore.sync(this)).crashed(System.currentTimeMillis());
             } catch (Throwable ignored) {
                 // Never throw from here: the crash itself must still get through.
             }

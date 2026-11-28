@@ -171,7 +171,7 @@ public class HomeService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         // Amazon's menu window is listed as soon as it is added, before its content draws: earlier than window-state.
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            if (hudOpen || !"on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT)) || Safe.active(this)) return;
+            if (hudOpen || !"on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT)) || FireFrameApp.crashGuard(this).active(System.currentTimeMillis())) return;
             for (AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo root = w.getRoot();
                 // The settings app has other screens too: only the quick menu has the clock id (needs flagReportViewIds).
@@ -213,7 +213,7 @@ public class HomeService extends AccessibilityService {
 
     // The quick menu: FireFrame's own version goes over Amazon's, which is closed again when this one is.
     void openHud() {
-        if (Safe.active(this)) return; // after repeated crashes, Amazon's menu is left alone
+        if (FireFrameApp.crashGuard(this).active(System.currentTimeMillis())) return; // after repeated crashes, Amazon's menu is left alone
         if (SystemClock.elapsedRealtime() < hudClosedUntil) return; // it is being closed: its window changing isn't a new menu
         if (overlay == null || hudOpen || !attach()) return;
         hudOpen = true;
@@ -324,8 +324,8 @@ public class HomeService extends AccessibilityService {
     // Amazon's home screen opened. Cover it and bring up the FireFrame app.
     void cover() {
         if ("off".equals(Updater.prefs(this).getString("amazon_block", "on"))) return; // Amazon's home screen is left alone
-        if (Safe.active(this)) {
-            // Safe mode: Amazon's home screen stays on screen. Say so once, so it isn't a mystery.
+        if (FireFrameApp.crashGuard(this).active(System.currentTimeMillis())) {
+            // Crash guard: Amazon's home screen stays on screen. Say so once, so it isn't a mystery.
             if (!safeToasted) {
                 safeToasted = true;
                 android.widget.Toast.makeText(this,
