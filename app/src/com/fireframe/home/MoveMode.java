@@ -73,7 +73,7 @@ final class MoveMode {
 
     void startMove(View tile) {
         int i = s.dockRow.indexOfChild(tile);
-        if (moving != null || !s.layers.isEmpty() || i < 0 || i >= s.dock.size()) return;
+        if (moving != null || !s.layers.isEmpty() || i < 0 || i >= s.drawn.size()) return;
         moving = tile;
         lastPassed = null;
         freshCenter = false;
@@ -92,7 +92,7 @@ final class MoveMode {
         ((FrameLayout) tile).addView(arrowRight, right);
         pulse(arrowLeft, -8);
         pulse(arrowRight, 8);
-        buildMoveMenu(s.dock.get(i));
+        buildMoveMenu(s.drawn.get(i));
         s.startWiggle(tile, tile); // the others wiggle; the lifted tile stays still
         updateMoveUi();
         afterLayout(() -> positionMoveMenu(false));
@@ -129,14 +129,14 @@ final class MoveMode {
         final View anchor = moving;
         final List<String> labels = new ArrayList<>();
         moveActions.clear();
-        if (entry.startsWith(Folders.FOLDER_PREFIX)) {
+        if (Dock.isFolder(entry)) {
             labels.add(L.t("Rename"));
             moveActions.add(() -> s.folders.renameFolder(anchor, entry));
             labels.add(L.t("Delete folder"));
             moveActions.add(() -> s.folders.deleteFolder(entry));
         } else {
             labels.add(L.t("Remove from Home"));
-            moveActions.add(() -> s.removeFromDock(s.dock.indexOf(entry)));
+            moveActions.add(() -> s.removeFromDock(entry));
             labels.add(L.t("Create folder"));
             moveActions.add(() -> s.folders.createFolder(entry));
             if (s.canUninstall(entry)) {
@@ -203,10 +203,10 @@ final class MoveMode {
 
     void moveBy(int delta) {
         int i = s.dockRow.indexOfChild(moving), j = i + delta;
-        if (i < 0 || j < 0 || j >= s.dock.size()) return;
+        if (i < 0 || j < 0 || j >= s.drawn.size()) return;
         View other = s.dockRow.getChildAt(j);
-        Collections.swap(s.dock, i, j);
-        lastPassed = s.dock.get(i); // the entry that just moved aside
+        Collections.swap(s.drawn, i, j); // the draft order: the Dock takes it when the move ends
+        lastPassed = s.drawn.get(i); // the entry that just moved aside
         menuIndex = -1;
         updateMoveMenu();
         // Both tiles keep where they are on screen and glide to their new places, also when keys come quickly.
@@ -226,26 +226,26 @@ final class MoveMode {
     // The entry the Menu key would make a folder with: the one just passed, else a neighbour. Folders don't go into folders.
     String mergeTarget() {
         int i = s.dockRow.indexOfChild(moving);
-        if (i < 0 || s.dock.get(i).startsWith(Folders.FOLDER_PREFIX)) return null;
-        int a = lastPassed == null ? -1 : s.dock.indexOf(lastPassed);
+        if (i < 0 || Dock.isFolder(s.drawn.get(i))) return null;
+        int a = lastPassed == null ? -1 : s.drawn.indexOf(lastPassed);
         if (a >= 0 && Math.abs(a - i) == 1) return lastPassed;
-        if (i + 1 < s.dock.size()) return s.dock.get(i + 1);
-        return i > 0 ? s.dock.get(i - 1) : null;
+        if (i + 1 < s.drawn.size()) return s.drawn.get(i + 1);
+        return i > 0 ? s.drawn.get(i - 1) : null;
     }
 
     String labelOf(String entry) {
-        if (entry.startsWith(Folders.FOLDER_PREFIX)) return s.folders.folderName(entry);
+        if (Dock.isFolder(entry)) return s.folders.folderName(entry);
         try { return s.pm.getApplicationLabel(s.pm.getApplicationInfo(entry, 0)).toString(); } catch (PackageManager.NameNotFoundException e) { return entry; }
     }
 
     void updateMoveUi() {
         int i = s.dockRow.indexOfChild(moving);
         arrowLeft.setVisibility(i > 0 ? View.VISIBLE : View.INVISIBLE);
-        arrowRight.setVisibility(i < s.dock.size() - 1 ? View.VISIBLE : View.INVISIBLE);
+        arrowRight.setVisibility(i < s.drawn.size() - 1 ? View.VISIBLE : View.INVISIBLE);
         StringBuilder hint = new StringBuilder(L.t("← → Move")).append("   ·   ").append(L.t("↑ ↓ Menu"));
         String target = mergeTarget();
         if (target != null) {
-            hint.append("   ·   ").append(String.format(L.t(target.startsWith(Folders.FOLDER_PREFIX) ? "Menu key: Into %s" : "Menu key: Folder with %s"), labelOf(target)));
+            hint.append("   ·   ").append(String.format(L.t(Dock.isFolder(target) ? "Menu key: Into %s" : "Menu key: Folder with %s"), labelOf(target)));
         }
         hint.append("   ·   ").append(L.t("OK Done")).append("   ·   ").append(L.t("Back Cancel"));
         s.moveHint.setText(hint);
@@ -256,17 +256,12 @@ final class MoveMode {
     void makeFolder() {
         String target = mergeTarget();
         if (moving == null || target == null) return;
-        String entry = s.dock.get(s.dockRow.indexOfChild(moving));
-        cancelMoveQuiet();
+        String entry = s.drawn.get(s.dockRow.indexOfChild(moving));
+        endMove(true); // the order it has now stays
         String folder = target;
-        if (target.startsWith(Folders.FOLDER_PREFIX)) {
-            s.folders.addToFolder(entry, target);
-        } else {
-            folder = s.folders.newFolder();
-            s.folders.addToFolder(target, folder); // the folder takes the other app's place
-            s.folders.addToFolder(entry, folder);
-        }
-        s.focusDock(s.dock.indexOf(folder));
+        if (Dock.isFolder(target)) s.folders.addToFolder(entry, target);
+        else folder = s.folders.merge(target, entry); // the folder takes the other app's place
+        s.focusDock(s.drawn.indexOf(folder));
     }
 
     // OK on a highlighted entry of the little menu.
@@ -276,7 +271,7 @@ final class MoveMode {
         if (action != null) action.run();
     }
 
-    // Ends the move mode without touching the saved dock: the tiles go back to normal.
+    // Ends the move mode without touching the Dock: the tiles go back to normal.
     void cancelMoveQuiet() {
         if (moving == null) return;
         s.stopWiggle();
@@ -296,13 +291,15 @@ final class MoveMode {
         menuIndex = -1;
     }
 
-    // commit: keep the new order. Otherwise the dock is rebuilt from what was saved.
+    // commit: the Dock takes the draft order, which the tiles already show. Otherwise the draft is dropped and
+    // the dock is drawn again from the Dock.
     void endMove(boolean commit) {
         if (moving == null) return;
         cancelMoveQuiet();
         if (commit) {
-            s.saveDock();
-            s.seenDockVersion = HomeScreen.dockVersion;
+            s.dock.applyOrder(s.drawn);
+            if (s.dock.shown().equals(s.drawn)) s.builtRevision = s.dock.revision(); // the tiles show it already
+            else s.buildDock(); // the Dock refused the order: show what it holds
         } else {
             s.buildDock();
         }

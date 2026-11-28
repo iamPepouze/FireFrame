@@ -46,6 +46,7 @@ public class Tests {
 
         crashGuard();
         TakeoverTests.run();
+        DockTests.run();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));
@@ -55,21 +56,6 @@ public class Tests {
         check("widen swaps the width in a thumbnail address",
                 Pictures.widen("https://upload.wikimedia.org/x/thumb/a/b/Name.jpg/640px-Name.jpg", 1920)
                         .equals("https://upload.wikimedia.org/x/thumb/a/b/Name.jpg/1920px-Name.jpg"));
-
-        // CsvList (the hidden apps)
-        check("a listed item is in the list", CsvList.has("a,b,c", "b"));
-        check("part of an item is not in the list", !CsvList.has("a,b,c", "ab") && !CsvList.has("a,b,c", "a,b"));
-        check("nothing is in the empty list", !CsvList.has("", "a") && !CsvList.has("a", ""));
-        check("add to the empty list", CsvList.add("", "a").equals("a"));
-        check("add to the end", CsvList.add("a,b", "c").equals("a,b,c"));
-        check("add twice is once", CsvList.add("a,b", "a").equals("a,b"));
-        check("add nothing changes nothing", CsvList.add("a", "").equals("a"));
-        check("remove from the middle", CsvList.remove("a,b,c", "b").equals("a,c"));
-        check("remove the only item", CsvList.remove("a", "a").isEmpty());
-        check("remove what isn't there", CsvList.remove("a,b", "z").equals("a,b"));
-        check("remove from the empty list", CsvList.remove("", "a").isEmpty());
-        check("remove drops empty items", CsvList.remove("a,,b", "a").equals("b"));
-        check("add then remove is empty", CsvList.remove(CsvList.add("", "x"), "x").isEmpty());
 
         // NightMath (the night schedule)
         check("23:00 is night from 22 to 6", NightMath.inWindow(23, 22, 6));

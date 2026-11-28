@@ -147,11 +147,16 @@ final class SettingsPages {
     // Stores a value and applies it.
     void set(Setting st, String next) {
         s.prefs.edit().putString(st.key, next).apply();
-        if (st.key.equals("lang")) { L.lang = next; s.buildDock(); } // folder names and labels come out in the new language
+        if (st.key.equals("lang")) L.lang = next;
         if (st.key.equals("slide")) s.prefs.edit().putLong("slide_at", System.currentTimeMillis()).apply();
         if (st.key.equals("weather") || st.key.equals("temp")) s.prefs.edit().putLong("weather_at", 0).apply(); // fetch again now
         s.look.applyGlass();
-        if (st.key.equals("dock_size") || st.key.equals("dock_fit") || st.key.equals("labels")) s.buildDock();
+        // How the Dock is drawn: folder names and labels in the new language, the tiles' size and the dock's width.
+        // The other copy rebuilds its Dock too, the next time it is shown.
+        if (st.key.equals("lang") || st.key.equals("dock_size") || st.key.equals("dock_fit") || st.key.equals("labels")) {
+            s.dock.displayChanged();
+            s.buildDock();
+        }
         if (st.key.equals("clock_size")) s.look.applyClockSize();
         if (st.key.startsWith("night")) {
             s.prefs.edit().remove("night_ov").apply(); // a change of the setting overrides the moon button
