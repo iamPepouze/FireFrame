@@ -403,22 +403,10 @@ public class HomeService extends AccessibilityService {
     }
 
     // "adb shell dumpsys activity service com.fireframe.home/.HomeService": test-device.sh reads the quick menu here,
-    // since uiautomator can't see this overlay window. dump runs on a binder thread, so the state is read on the main one.
+    // since uiautomator can't see this overlay window. Android calls dump on the main thread, like the menu's own code.
     @Override
     protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter pw, String[] args) {
-        final String[] result = {QuickMenu.DUMP_CLOSED}; // filled on the main thread
-        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-            if (overlay != null) result[0] = overlay.hud.dumpState();
-            done.countDown();
-        });
-        try {
-            if (!done.await(2, java.util.concurrent.TimeUnit.SECONDS)) return; // main thread stuck: an empty dump fails the checks
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return;
-        }
-        pw.print(result[0]);
+        pw.print(overlay == null ? QuickMenu.DUMP_CLOSED : overlay.hud.dumpState());
     }
 
     @Override
