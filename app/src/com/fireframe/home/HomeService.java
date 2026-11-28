@@ -138,7 +138,7 @@ public class HomeService extends AccessibilityService {
         overlay.hud.openHud();
     }
 
-    // The quick menu is done: -1 if it was just closed, else the choice. Amazon's menu underneath is closed too,
+    // The quick menu is done: QuickMenu.HUD_CLOSED if it was just closed, else the choice. Amazon's menu underneath is closed too,
     // and the choice is carried out once that is out of the way.
     void closeHud(final int which) {
         if (!hudOpen) return;
@@ -169,7 +169,7 @@ public class HomeService extends AccessibilityService {
             return;
         }
         takeover.hide();
-        if (which >= 0) overlay.postDelayed(() -> runHudChoice(which), 350);
+        if (which != QuickMenu.HUD_CLOSED) overlay.postDelayed(() -> runHudChoice(which), 350);
     }
 
     // Presses a tile of Amazon's quick menu: the one whose label has this view id.

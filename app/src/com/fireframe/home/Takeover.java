@@ -190,7 +190,7 @@ final class Takeover {
 
     // ---- Inside ----
 
-    static boolean isSettingsPackage(String p) {
+    private static boolean isSettingsPackage(String p) {
         return p.startsWith("com.amazon.tv.settings") || p.equals("com.android.settings");
     }
 

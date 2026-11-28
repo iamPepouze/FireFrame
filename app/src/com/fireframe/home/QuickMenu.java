@@ -20,6 +20,7 @@ final class QuickMenu {
     static final String HUD_DEFAULT = "off";
 
     static final int HUD_PROFILE = 0, HUD_APPS = 1, HUD_SLEEP = 2, HUD_MIRROR = 3, HUD_SETTINGS = 4;
+    static final int HUD_CLOSED = -1; // closed without a choice (Back, or Home)
     ViewGroup hudLayer;
     // The tile labels as drawn, in order, while hudLayer is open: HomeService.dump prints them for test-device.sh.
     final java.util.List<String> hudLabels = new java.util.ArrayList<>();

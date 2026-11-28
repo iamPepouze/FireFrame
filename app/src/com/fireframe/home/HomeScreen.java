@@ -63,7 +63,8 @@ public class HomeScreen extends FrameLayout {
     // only one of them can do goes through here; a host that can't do something does nothing for it.
     interface Host {
         boolean isAppScreen(); // else the Overlay
-        // The Quick menu is done: -1 if it was just closed, else the choice. Only the accessibility service has one.
+        // The Quick menu is done: QuickMenu.HUD_CLOSED if it was just closed, else the choice. Only the accessibility
+        // service has one.
         void quickMenuClosed(int which);
         void menusClosed(); // the last menu open on this screen has closed
         // Opens an app by pressing its tile on Amazon's launcher, else otherwise. False if this host can't.
@@ -1103,7 +1104,7 @@ public class HomeScreen extends FrameLayout {
         ViewGroup layer = layers.remove(layers.size() - 1);
         if (layer == hud.hudLayer) { // the quick menu was closed (Back, or Home): Amazon's menu under it goes too
             hud.hudLayer = null;
-            host.quickMenuClosed(-1);
+            host.quickMenuClosed(QuickMenu.HUD_CLOSED);
         }
         root.removeView(layer);
         top().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
