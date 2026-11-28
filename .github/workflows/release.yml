@@ -1,0 +1,83 @@
+# Pushing a v* tag turns it into a Release draft: checked, tested, signed with the fork's key and
+# uploaded with notes. TVs never see a draft: try it on one, then press Publish (ADR 0003).
+#
+# Setup, once, in the repo's Settings (only the maintainer can do this):
+#   - Environments > New environment "release". Deployment branches and tags: "Selected", add the
+#     tag rule v*. No required reviewers.
+#   - In that environment, two secrets (environment secrets, not repo secrets):
+#       KEYSTORE_BASE64  the fork's key.jks, base64-encoded (base64 -w0 key.jks)
+#       KEYSTORE_PASS    its password (the key alias is "fireframe")
+#   - The offline backup of key.jks stays the source of truth; the secret is a copy.
+#
+# Only official actions/* steps pinned by commit SHA, plus the gh CLI: nothing else sees the key.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      # The fork's signing certificate (public). An APK signed with anything else can't update a TV.
+      CERT_SHA256: 364f3ed2e3124af99ce836e226220d713dbb664eebd4c3b112317c10f514c371
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # release-check.sh reads the previous tag's manifest
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check the tag against the version
+        run: ./release-check.sh "$TAG"
+      - name: Install Android platform 34 and build-tools 37.0.0
+        run: |
+          SM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | "$SM" --licenses >/dev/null
+          "$SM" "platforms;android-34" "build-tools;37.0.0" >/dev/null
+      - run: ./test.sh
+      - name: Build, signed with the fork's key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          KEYSTORE=$RUNNER_TEMP/key.jks
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          KEYSTORE=$KEYSTORE ./build.sh
+          rm -f "$KEYSTORE"
+      - name: Check the APK carries the fork's certificate
+        run: |
+          CERTS=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/fireframe.apk | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)
+          [ "$CERTS" = "$CERT_SHA256" ] || { echo "::error::APK signed with ${CERTS:-no certificate}, expected $CERT_SHA256. Check the KEYSTORE_BASE64 and KEYSTORE_PASS secrets." ; exit 1; }
+      - name: Make the Release draft
+        run: |
+          V=${TAG#v}
+          # A published Release is what TVs install: never touch it. A draft from an earlier run is replaced.
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"' > existing.txt
+          if grep -q ' false$' existing.txt; then echo "::error::$TAG is already published. Bump the version and push a new tag."; exit 1; fi
+          while read -r ID _; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$ID"; done < existing.txt
+
+          BASE=$(echo "$V" | cut -d. -f1-3)
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > notes.md
+          cat >> notes.md <<NOTES
+
+          ---
+          Built on upstream [FireFrame $BASE](https://github.com/dyascj/FireFrame/releases/tag/v$BASE).
+
+          Signing certificate SHA-256: \`$CERT_SHA256\`
+          NOTES
+          cp out/fireframe.apk "out/fireframe-$V.apk"
+          gh release create "$TAG" "out/fireframe-$V.apk" --draft --verify-tag --title "FireFrame $V" --notes-file notes.md

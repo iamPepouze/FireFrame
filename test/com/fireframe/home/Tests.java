@@ -89,6 +89,28 @@ public class Tests {
         check("every hour is day or night, never both ends open",
                 java.util.stream.IntStream.range(0, 24).filter(h -> NightMath.inWindow(h, 22, 6)).count() == 8);
 
+        // ReleaseCheck (what a v* tag must agree with before CI makes a Release draft)
+        check("a tag that differs from versionName fails, saying so",
+                String.valueOf(ReleaseCheck.check("v1.2.0.3", "1.2.0.2", 10, null, null, 0)).contains("v1.2.0.3"));
+        check("the next fork version with a higher versionCode passes",
+                ReleaseCheck.check("v1.2.0.2", "1.2.0.2", 10, "v1.2.0.1", "1.2.0.1", 9) == null);
+        check("the same versionName as the previous tag fails",
+                ReleaseCheck.check("v1.2.0.1", "1.2.0.1", 10, "v1.2.0.1", "1.2.0.1", 9) != null);
+        check("an older versionName than the previous tag fails",
+                ReleaseCheck.check("v1.1.4", "1.1.4", 10, "v1.2.0.1", "1.2.0.1", 9) != null);
+        check("a forgotten versionCode bump fails, saying which tag had it",
+                "versionCode 9 is not higher than 9 at v1.2.0.1".equals(ReleaseCheck.check("v1.2.0.2", "1.2.0.2", 9, "v1.2.0.1", "1.2.0.1", 9)));
+        check("a lower versionCode fails",
+                ReleaseCheck.check("v1.2.0.2", "1.2.0.2", 8, "v1.2.0.1", "1.2.0.1", 9) != null);
+        check("the first fork version after an upstream merge passes",
+                ReleaseCheck.check("v1.3.0.1", "1.3.0.1", 12, "v1.2.0.9", "1.2.0.9", 11) == null);
+        check("a fork counter past 9 passes",
+                ReleaseCheck.check("v1.2.0.10", "1.2.0.10", 19, "v1.2.0.9", "1.2.0.9", 18) == null);
+        check("with no previous tag only the tag must match",
+                ReleaseCheck.check("v1.0.0", "1.0.0", 1, null, null, 0) == null);
+        check("a tag without its v is read the same way",
+                ReleaseCheck.check("1.2.0.2", "1.2.0.2", 10, "v1.2.0.1", "1.2.0.1", 9) == null);
+
         if (failed > 0) { System.out.println(failed + " failed"); System.exit(1); }
         System.out.println("All checks passed");
     }
