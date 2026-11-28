@@ -93,8 +93,10 @@ final class QuickMenu {
     }
 
     // What HomeService.dump prints: "quick menu: open" and one label per line, or "quick menu: closed".
+    static final String DUMP_CLOSED = "quick menu: closed\n";
+
     String dumpState() {
-        if (hudLayer == null) return "quick menu: closed\n";
+        if (hudLayer == null) return DUMP_CLOSED;
         StringBuilder b = new StringBuilder("quick menu: open\n");
         for (String label : hudLabels) b.append(label).append('\n');
         return b.toString();
