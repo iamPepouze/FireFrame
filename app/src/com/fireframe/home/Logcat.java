@@ -24,6 +24,22 @@ final class Logcat {
         return isAmazonHome(component) ? t::homePressed : null;
     }
 
+    // What the event log's lines from before the watcher started say was in front, to run on the main thread;
+    // null when they name nothing. Every resume is replayed in order, so Takeover skips the windows it ignores.
+    static Runnable backlog(Iterable<String> lines, Takeover t) {
+        final java.util.List<String[]> resumed = new java.util.ArrayList<>();
+        for (String line : lines) {
+            String component = component(line);
+            if (component == null || line.contains("am_new_intent")) continue;
+            int slash = component.indexOf('/');
+            resumed.add(new String[] {component.substring(0, slash), component.substring(slash + 1)});
+        }
+        if (resumed.isEmpty()) return null;
+        return () -> {
+            for (String[] r : resumed) t.seenInFront(r[0], r[1]);
+        };
+    }
+
     // The same for a line of the Back key filter (readKeys in HomeWatcher).
     static Runnable key(String line, Takeover t) {
         return line.contains("KeyPressReceiver") ? t::backPressed : null;

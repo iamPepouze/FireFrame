@@ -80,6 +80,8 @@ final class TakeoverTests {
         offSwitches();
         bothFeedsAgree();
         logcatLines();
+        bootStart();
+        eventLogBacklog();
     }
 
     static void coverAndHandOver() {
@@ -367,5 +369,73 @@ final class TakeoverTests {
                 Logcat.event("I/am_new_intent( 512): [0,1,2,com.netflix.ninja/.MainActivity,android.intent.action.MAIN]", t) == null);
         check("a line without a component means nothing", Logcat.event("--------- beginning of events", t) == null);
         check("a key line from elsewhere means nothing", Logcat.key("I/Other( 1): Received keyCode: KEYCODE_BACK", t) == null);
+    }
+
+    // Boot start opens FireFrame only over the Amazon home screen, or when nothing is known yet.
+    static void bootStart() {
+        Takeover t = plugged();
+        check("Boot start with nothing seen in front: opens", t.mayBootStart(false));
+        home(t);
+        check("Boot start with the Amazon home screen in front: opens", t.mayBootStart(false));
+        t.inFront("com.netflix.ninja", "com.netflix.ninja.MainActivity");
+        check("Boot start with another app in front: doesn't open", !t.mayBootStart(false));
+        check("after an update, opens whatever is in front", t.mayBootStart(true));
+        home(t);
+        t.inFront("com.netflix.ninja", "com.netflix.ninja.MainActivity");
+        for (String p : new String[] {"android", "com.android.systemui", "com.amazon.tv.ime"}) {
+            t.inFront(p, p + ".SomeWindow");
+        }
+        check("system windows over another app don't count as in front", !t.mayBootStart(false));
+        home(t);
+        t.inFront("com.android.systemui", "com.android.systemui.Toast");
+        check("nor over the Amazon home screen", t.mayBootStart(false));
+        t.inFront("com.fireframe.home", "com.fireframe.home.MainActivity");
+        check("FireFrame in front: doesn't open", !t.mayBootStart(false));
+        t.inFront(Takeover.AMAZON_HOME, SETTINGS_ACTIVITY);
+        check("Fire TV settings in Amazon's launcher: doesn't open", !t.mayBootStart(false));
+
+        t = plugged();
+        fake.guardOn = true;
+        check("Crash guard on: nothing opens", !t.mayBootStart(false));
+        home(t);
+        check("not even over the Amazon home screen", !t.mayBootStart(false));
+        check("nor after an update while it is still on", !t.mayBootStart(true));
+
+        t = plugged();
+        fake.take();
+        t.seenInFront("com.netflix.ninja", "com.netflix.ninja.MainActivity");
+        check("an app seen in front from the backlog: doesn't open, and nothing else happens",
+                !t.mayBootStart(false) && calls());
+        t.seenInFront(Takeover.AMAZON_HOME, HOME_ACTIVITY);
+        check("the Amazon home screen seen from the backlog: opens, but isn't Covered",
+                t.mayBootStart(false) && calls() && !t.overlayShowing());
+    }
+
+    // The Fire OS 6 feed at boot: the event log's lines from before the watcher started.
+    static void eventLogBacklog() {
+        Takeover t = plugged();
+        check("an empty backlog reports nothing", Logcat.backlog(Arrays.asList(), t) == null);
+        check("a backlog without a resume reports nothing", Logcat.backlog(Arrays.asList(
+                "--------- beginning of events",
+                "I/am_new_intent( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext,android.intent.action.MAIN,NULL,NULL,270532608]"),
+                t) == null);
+        check("so Boot start opens", t.mayBootStart(false));
+
+        Runnable r = Logcat.backlog(Arrays.asList(
+                "--------- beginning of events",
+                "I/am_resume_activity( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext]",
+                "I/am_resume_activity( 512): [0,456,46,com.stremio.one/.MainActivity]",
+                "I/am_new_intent( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext,android.intent.action.MAIN,NULL,NULL,270532608]",
+                "I/am_resume_activity( 512): [0,7,8,com.android.systemui/.SomeDialog]"), t);
+        fake.take();
+        r.run();
+        check("the latest app resumed in the backlog is in front: Boot start doesn't open",
+                !t.mayBootStart(false) && calls() && !t.overlayShowing());
+
+        t = plugged();
+        Logcat.backlog(Arrays.asList(
+                "I/am_resume_activity( 512): [0,456,46,com.stremio.one/.MainActivity]",
+                "I/am_resume_activity( 512): [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext]"), t).run();
+        check("the Amazon home screen last in the backlog: Boot start opens", t.mayBootStart(false));
     }
 }

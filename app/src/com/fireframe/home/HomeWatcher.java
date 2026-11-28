@@ -138,6 +138,24 @@ public class HomeWatcher extends Service {
         });
     }
 
+    // What the event log says was in front before the watcher started (see Logcat.backlog): the lines logcat
+    // still holds. Null when they name nothing or can't be read. Runs logcat, so never on the main thread.
+    static Runnable backlog(Takeover t) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        Process p = null;
+        try {
+            p = Runtime.getRuntime().exec(new String[] {
+                    "logcat", "-d", "-v", "brief", "-b", "events", "am_resume_activity:I", "*:S"});
+            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            for (String line; (line = r.readLine()) != null; ) lines.add(line);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (p != null) p.destroy();
+        }
+        return Logcat.backlog(lines, t);
+    }
+
     interface Lines { void line(String line); }
 
     // Runs logcat from now on and hands each line over, starting it again whenever it ends.
