@@ -264,7 +264,7 @@ wallpaper)
     else cp "$1" "$2"; fi
   }
   slide=""
-  [ "$4" = --slideshow ] && [ -n "$5" ] && slide="--es slide $5"
+  [ "$4" = --slideshow ] && [ -n "$5" ] && slide="--es set slide=$5"
   if [ -d "$3" ]; then
     # A folder of photos: they're pushed one by one and the app copies them in, as for a single photo below.
     TVDIR=/data/local/tmp/fireframe-photos

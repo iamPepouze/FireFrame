@@ -6,7 +6,7 @@ import java.util.Map;
 
 // Translations. The English text is the key: L.t("Apps") is "Apps" in English and "Apps" or whatever
 // the table below says in German. A text with no entry stays English, so nothing breaks when one is missing.
-// To add a language: add a column to the table, a case to german()/locale(), and a choice in HomeScreen.SETTINGS.
+// To add a language: add a column to the table, a case to german()/locale(), and a value to the lang Setting in Options.
 final class L {
     private L() {}
 

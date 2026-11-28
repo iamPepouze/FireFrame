@@ -13,6 +13,9 @@ final class Look {
 
     Look(HomeScreen s) { this.s = s; }
 
+    static final int[] GLASS_TINTS = {0x1A000000, 0x2E000000, 0x66000000}; // light, normal, dark
+    static final float[] NIGHT_ALPHAS = {0.28f, 0.42f, 0.58f}; // light, medium, strong
+
     int clockSize;
     float nightShown = -1;
 
@@ -65,8 +68,8 @@ final class Look {
     // The night veil's alpha for the chosen strength, or 0 when night mode is not on.
     float nightAlpha() {
         if (!nightActive()) return 0f;
-        int i = Arrays.asList(SettingsPages.NIGHT_STRENGTHS).indexOf(s.prefs.getString("night_strength", "medium"));
-        return SettingsPages.NIGHT_ALPHAS[Math.max(i, 0)];
+        int i = Options.find(Options.NIGHT_STRENGTH).values.indexOf(s.prefs.getString("night_strength", "medium"));
+        return NIGHT_ALPHAS[Math.max(i, 0)];
     }
 
     // Shows or hides the moon button and fades the night veil in or out.
@@ -93,12 +96,12 @@ final class Look {
 
     void applyGlass() {
         int i = Arrays.asList("light", "normal", "dark").indexOf(s.prefs.getString("glass", "normal"));
-        s.glass.setTint(SettingsPages.GLASS_TINTS[Math.max(i, 0)]);
+        s.glass.setTint(GLASS_TINTS[Math.max(i, 0)]);
     }
 
     int glassTint() {
         int i = Arrays.asList("light", "normal", "dark").indexOf(s.prefs.getString("glass", "normal"));
-        return SettingsPages.GLASS_TINTS[Math.max(i, 0)];
+        return GLASS_TINTS[Math.max(i, 0)];
     }
 
     // The date and the weather under the clock, whichever of them are turned on.
