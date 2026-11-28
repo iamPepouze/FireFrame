@@ -77,18 +77,26 @@ _Avoid_: HUD, Home menu
 ### Night mode
 
 **Night mode**:
-A warm, dark veil over FireFrame (and, if chosen, over other apps) for the evening. Off, Manual (on and off with the moon button) or Schedule (on between two hours).
+A warm, dark veil over FireFrame (and, if chosen, over other apps) for the evening. Off, Manual (on and off with the moon button), Schedule (on between two hours) or Sunset (on from sunset to sunrise in the City, all day in a polar night, never in a midnight sun).
 _Avoid_: Dark mode, dimming, night veil (the veil is how it is drawn)
 
 **Moon override**:
-On Schedule, a press of the moon button that goes against the schedule until the current night or day ends. Then the schedule is followed again.
+On Schedule or Sunset, a press of the moon button that goes against the schedule until the current night or day ends. Then the schedule is followed again.
 _Avoid_: Manual night, toggle
 
 ### From the internet
 
+**City**:
+The place the user picked, by name, for what depends on where the TV is: the Weather line and Night mode's Sunset. Picking it turns neither on.
+_Avoid_: Weather city, location
+
 **Weather line**:
-The current weather shown after the date ("Cloudy  12°C"), for the city the user picked. Hidden when weather is off, no city is set, or the reading is too old to trust.
+The current weather shown after the date ("Cloudy  12°C"), for the City. Hidden when weather is off, no city is set, or the reading is too old to trust.
 _Avoid_: Forecast, weather widget
+
+**Sun times**:
+Sunrise and sunset in the City for the next 16 days, asked for once a day while Night mode is on Sunset. Until they are known, Sunset follows Night from and Night until.
+_Avoid_: Sun schedule, daylight
 
 **Picture of the day**:
 A wallpaper source: one new picture a day from Wikimedia Commons or from NASA, shown with a credit line. Only pictures wide and big enough for the TV are kept.
