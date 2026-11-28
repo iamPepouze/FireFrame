@@ -3,8 +3,11 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf out/test; mkdir -p out/test
-S=app/src/com/fireframe/home
-javac -encoding UTF-8 -d out/test $S/Version.java $S/Wmo.java $S/L.java $S/Store.java $S/CrashGuard.java $S/Pictures.java $S/CsvList.java $S/NightMath.java $S/ReleaseCheck.java $S/Takeover.java $S/Logcat.java test/com/fireframe/home/MemoryStore.java test/com/fireframe/home/TakeoverTests.java test/com/fireframe/home/Tests.java
+# Every source file with no Android import is plain Java and is compiled here, so a new plain-Java module can't be
+# left out of the tests. One that reaches Android without an import fails to compile here: import it instead.
+PLAIN=$(grep -L '^import android\.' app/src/com/fireframe/home/*.java)
+# shellcheck disable=SC2086 # one argument per file, on purpose (no spaces in the names)
+javac -encoding UTF-8 -d out/test $PLAIN test/com/fireframe/home/*.java
 java -cp out/test com.fireframe.home.Tests
 sh test/scripts.sh
 sh test/device.sh

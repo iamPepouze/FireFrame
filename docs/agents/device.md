@@ -12,3 +12,5 @@ The maintainer's TV runs releases, signed with the fork's key. This clone's `key
 - On a signature mismatch, fix the signing and keep FireFrame installed: uninstalling erases the TV's
   FireFrame settings.
 - The TV's address comes from the maintainer or local agent notes, never from GitHub (`<tv-ip>` there).
+- A one-off command on the TV goes through the scripts' own adb lookup, which also finds an adb that isn't on
+  the PATH: `sh -c '. scripts/adb.sh; IP=<tv-ip>; adb_setup; tv "<command>"'`.

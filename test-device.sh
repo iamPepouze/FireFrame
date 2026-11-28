@@ -19,6 +19,7 @@ PKG=com.fireframe.home
 XML=/sdcard/ff-test.xml # temp file for uiautomator, removed after each read
 N=0 F=0 SENT=0 FOCUS= # checks run, checks failed, OK/ENTER/taps sent, last focus line
 SCREEN='' SIZE='' # the last screen read (read_screen), the TV's screen size (read on the first tap)
+CRASH_SINCE='' # the TV's clock when the run started, as logcat -T takes it: crashes before it don't count
 
 # True if FireFrame is in front. FOCUS keeps the focus line for messages.
 in_front() {
@@ -214,9 +215,12 @@ memory_ok() {
   [ -n "$mem" ] && [ "$mem" -lt 200000 ]
 }
 
-# Crash buffer must not mention FireFrame.
+# The crash buffer must not mention FireFrame since the run started. Older crashes (an earlier run, a forced
+# "am crash") stay on the TV and don't count. Without a start time the whole buffer is read.
 no_crash() {
-  if tv "logcat -d -b crash 2>/dev/null" | grep -q -F "$PKG"; then
+  since=
+  [ -n "$CRASH_SINCE" ] && since=" -T '$CRASH_SINCE'"
+  if tv "logcat -d -b crash$since 2>/dev/null" | grep -q -F "$PKG"; then
     echo "    crash log mentions $PKG"
     return 1
   fi
@@ -276,6 +280,7 @@ echo "FireFrame device test on $IP"
 # 1. adb connects. Without it nothing else can run.
 check "adb connects" connect_tv
 [ "$F" -eq 0 ] || finish
+CRASH_SINCE=$(tv "date '+%m-%d %H:%M:%S.000'")
 
 # 2. Home button opens FireFrame, and Amazon's home screen must not take the focus in the 10 s after Home.
 key KEYCODE_HOME
