@@ -15,17 +15,10 @@
 # Safety: Amazon's quick menu (HUD) does not count as FireFrame.
 set -f # the texts below contain "|" and must never be globbed
 
-VERBOSE=0
-[ "$1" = -v ] && { VERBOSE=1; shift; }
-[ -n "$1" ] || { echo "usage: ./test-device.sh [-v] <tv-ip>" >&2; exit 1; }
-IP=$1
-# shellcheck source=scripts/adb.sh
-. "$(dirname "$0")/scripts/adb.sh" # adb, tv and connect, shared with fireframe.sh
-adb_setup
-
 PKG=com.fireframe.home
 XML=/sdcard/ff-test.xml # temp file for uiautomator, removed after each read
 N=0 F=0 SENT=0 FOCUS= # checks run, checks failed, OK/ENTER/taps sent, last focus line
+SCREEN='' SIZE='' # the last screen read (read_screen), the TV's screen size (read on the first tap)
 
 # True if FireFrame is in front. FOCUS keeps the focus line for messages.
 in_front() {
@@ -38,8 +31,8 @@ in_front() {
 # Stop the run: Home, summary line, exit 2.
 abort() {
   echo "ABORT: $1"
-  tv "input keyevent KEYCODE_HOME"; sleep 8
-  echo "$N checks, $F failed, aborted"
+  home
+  echo "$N checks, $F failed, aborted, $(duration $(($(date +%s) - START)))"
   exit 2
 }
 
@@ -56,19 +49,43 @@ key() {
   tv "input keyevent $1"; sleep 0.7
 }
 
+# Press D-pad key $1 $2 times in one shell call, 0.5 s apart, then let the screen react. Any other key is
+# sent one at a time through key, so OK stays guarded.
+keys() {
+  case "$1" in
+    KEYCODE_DPAD_UP|KEYCODE_DPAD_DOWN|KEYCODE_DPAD_LEFT|KEYCODE_DPAD_RIGHT)
+      cmd="input keyevent $1"; i=1
+      while [ "$i" -lt "$2" ]; do cmd="$cmd; sleep 0.5; input keyevent $1"; i=$((i + 1)); done
+      tv "$cmd"; sleep 0.7 ;;
+    *) i=0; while [ "$i" -lt "$2" ]; do key "$1"; i=$((i + 1)); done ;;
+  esac
+}
+
+# Home, then wait until FireFrame has the focus (every 0.5 s, at most 8 s) and 1 s more for its home screen
+# to draw in. Like any navigation key it is always allowed.
+home() {
+  tv "input keyevent KEYCODE_HOME"
+  i=0
+  while [ "$i" -lt 16 ]; do
+    in_front && break
+    sleep 0.5; i=$((i + 1))
+  done
+  sleep 1
+}
+
 # Long OK opens move mode on a dock app: guarded like any OK.
 longpress_ok() {
   guard_select "input keyevent --longpress KEYCODE_DPAD_CENTER"
   tv "input keyevent --longpress KEYCODE_DPAD_CENTER"; sleep 1.5
 }
 
-# Tap at (X, Y) in a 1920x1080 layout, scaled to the TV's real screen size.
+# Tap at (X, Y) in a 1920x1080 layout, scaled to the TV's real screen size, read on the first tap of the run.
 tap() {
   guard_select "tap $1 $2"
   # "Override size" (the size the TV really draws at, 1920x1080 on a 4K screen) comes after "Physical size" and wins.
-  size=$(tv "wm size" | sed -n 's/.*size: *\([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
-  [ -n "$size" ] || size="1920 1080"
-  dw=${size% *}; dh=${size#* }
+  [ -n "$SIZE" ] || SIZE=$(tv "wm size" | sed -n 's/.*size: *\([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
+  [ -n "$SIZE" ] || SIZE="1920 1080"
+  dw=${SIZE% *}; dh=${SIZE#* }
   tv "input tap $(($1 * dw / 1920)) $(($2 * dh / 1080))"
 }
 
@@ -96,14 +113,19 @@ has_any() {
   return 1
 }
 
-# PASS if one of the |-separated texts is on screen.
-assert_text() {
-  txt=$(screen_text)
-  has_any "$txt" "$1" && return 0
+# Read the screen once into SCREEN, for several assert_seen / assert_absent on a screen that doesn't change.
+read_screen() { SCREEN=$(screen_text); }
+
+# PASS if one of the |-separated texts was on screen at the last read_screen.
+assert_seen() {
+  has_any "$SCREEN" "$1" && return 0
   echo "    not on screen: $1"
-  [ "$VERBOSE" = 1 ] && printf '%s\n' "$txt" | sed 's/^/      screen: /'
+  [ "$VERBOSE" = 1 ] && printf '%s\n' "$SCREEN" | sed 's/^/      screen: /'
   return 1
 }
+
+# PASS if one of the |-separated texts is on screen.
+assert_text() { read_screen; assert_seen "$1"; }
 
 # PASS if FireFrame's quick menu, as HomeService prints it in its dump, has one of the |-separated texts.
 # uiautomator can't read it: it is drawn in HomeService's overlay window.
@@ -123,13 +145,15 @@ tap_open() {
   tap "$1" "$2"; sleep 1.5
 }
 
-# PASS if none of the texts is on screen.
-assert_no_text() {
-  txt=$(screen_text)
-  has_any "$txt" "$1" || return 0
+# PASS if none of the texts was on screen at the last read_screen.
+assert_absent() {
+  has_any "$SCREEN" "$1" || return 0
   echo "    still on screen: $1"
   return 1
 }
+
+# PASS if none of the texts is on screen.
+assert_no_text() { read_screen; assert_absent "$1"; }
 
 # PASS if the focused window belongs to package $1.
 assert_front() {
@@ -143,7 +167,7 @@ assert_front() {
 ensure_front() {
   assert_front $PKG && return 0
   echo "WARN  previous step left FireFrame, pressing Home"
-  key KEYCODE_HOME; sleep 8
+  home
 }
 
 # Run one check: "check NAME COMMAND..." prints PASS or FAIL, counts it, and returns the result (for "check ... && ...").
@@ -163,8 +187,13 @@ known() {
   echo "WARN  $name (known failure, #$issue, not counted)"; return 1
 }
 
+# Seconds as the summary line shows them: "45s", "1m 58s".
+duration() {
+  if [ "$1" -lt 60 ]; then echo "${1}s"; else echo "$(($1 / 60))m $(($1 % 60))s"; fi
+}
+
 finish() {
-  echo "$N checks, $F failed"
+  echo "$N checks, $F failed, $(duration $(($(date +%s) - START)))"
   [ "$F" -eq 0 ] && exit 0
   exit 1
 }
@@ -230,6 +259,18 @@ open_settings() {
   key KEYCODE_DPAD_CENTER
 }
 
+# test/device.sh sources this file for its functions only.
+[ "${TEST_DEVICE_LIB:-}" = 1 ] && return 0
+
+VERBOSE=0
+[ "$1" = -v ] && { VERBOSE=1; shift; }
+[ -n "$1" ] || { echo "usage: ./test-device.sh [-v] <tv-ip>" >&2; exit 1; }
+IP=$1
+# shellcheck source=scripts/adb.sh
+. "$(dirname "$0")/scripts/adb.sh" # adb, tv and connect, shared with fireframe.sh
+adb_setup
+START=$(date +%s)
+
 echo "FireFrame device test on $IP"
 
 # 1. adb connects. Without it nothing else can run.
@@ -244,44 +285,48 @@ ensure_front
 
 # 3. Settings: the first rows are on the first screen. Nine DPAD_DOWN reach the rows below it.
 check "settings page opens" open_settings
+read_screen
 for row in "Language|Sprache" "Clock|Uhr" "Clock size|Uhrgröße" "Date|Datum" "Weather|Wetter" \
            "Background|Hintergrund" "Night mode|Nachtmodus" "Dock and apps|Dock und Apps"; do
-  check "settings row: ${row%%|*}" assert_text "$row"
+  check "settings row: ${row%%|*}" assert_seen "$row"
 done
 # No OK on these rows: Language would switch the language.
-for i in 1 2 3 4 5 6 7 8 9 10; do key KEYCODE_DPAD_DOWN; done
+keys KEYCODE_DPAD_DOWN 10
+read_screen
 for row in "Quick menu|Schnellmenü" "Block Amazon home screen|Amazon-Startbildschirm sperren"; do
-  check "settings row: ${row%%|*}" assert_text "$row"
+  check "settings row: ${row%%|*}" assert_seen "$row"
 done
 # Quick menu (Beta) is Off by default: remember how it is set, section 6 turns it on for its checks and puts it back.
-HUD_WAS=$(screen_text | grep -A1 -E '^(Quick menu|Schnellmenü)' | sed -n 2p)
+HUD_WAS=$(printf '%s\n' "$SCREEN" | grep -A1 -E '^(Quick menu|Schnellmenü)' | sed -n 2p)
 key KEYCODE_DPAD_DOWN
 check "settings row: Setup guide" assert_text "Setup guide|Einrichtungsassistent"
-key KEYCODE_HOME; sleep 8
+home
 check "back on home after settings" assert_front $PKG
 ensure_front
 
 # 4. Sub pages. Night mode is the 7th row, Dock and apps the 8th. Each opens from the top of the settings page.
 check "settings page opens (night mode)" open_settings
-for i in 1 2 3 4 5 6; do key KEYCODE_DPAD_DOWN; done
+keys KEYCODE_DPAD_DOWN 6
 key KEYCODE_DPAD_CENTER
+read_screen
 for row in "Night mode|Nachtmodus" "Night strength|Nachtmodus-Stärke" "Night from|Nacht ab" "Night until|Nacht bis"; do
-  check "night mode page: ${row%%|*}" assert_text "$row"
+  check "night mode page: ${row%%|*}" assert_seen "$row"
 done
 key KEYCODE_BACK; key KEYCODE_BACK
-key KEYCODE_HOME; sleep 8
+home
 check "back on home after night mode" assert_front $PKG
 ensure_front
 
 check "settings page opens (dock and apps)" open_settings
-for i in 1 2 3 4 5 6 7; do key KEYCODE_DPAD_DOWN; done
+keys KEYCODE_DPAD_DOWN 7
 key KEYCODE_DPAD_CENTER
+read_screen
 for row in "Dock size|Dock-Größe" "Dynamic dock|Dynamisches Dock" "Labels|Beschriftung" \
            "App names in the drawer|App-Namen in der Übersicht" "Glass|Glas" "Recently used apps|Zuletzt genutzte Apps"; do
-  check "dock and apps page: ${row%%|*}" assert_text "$row"
+  check "dock and apps page: ${row%%|*}" assert_seen "$row"
 done
 key KEYCODE_BACK; key KEYCODE_BACK
-key KEYCODE_HOME; sleep 8
+home
 check "back on home after dock and apps" assert_front $PKG
 ensure_front
 
@@ -309,7 +354,7 @@ ensure_front
 
 # 7. Move mode: long-press OK on a dock app. Back must leave it. The hint can't always be read: the tiles
 #    wiggle, and uiautomator won't dump a moving screen, so that one is only a WARN.
-key KEYCODE_HOME; sleep 8
+home
 key KEYCODE_DPAD_DOWN # focus the dock
 longpress_ok
 if assert_text "Move|Verschieben"; then
@@ -318,16 +363,18 @@ else
   echo "WARN  move mode: hint not readable while the tiles wiggle (not counted)"
 fi
 key KEYCODE_BACK; sleep 1
-check "move hint gone (Verschieben)" assert_no_text "Verschieben"
-check "move hint gone (Move)" assert_no_text "Move"
+read_screen
+check "move hint gone (Verschieben)" assert_absent "Verschieben"
+check "move hint gone (Move)" assert_absent "Move"
 check "back on FireFrame after move mode" assert_front $PKG
 ensure_front
 
 # 7b. The setup guide opens with the intent that fireframe.sh setup uses; only Back is pressed, so nothing is chosen.
-key KEYCODE_HOME; sleep 8
+home
 tv am start -n $PKG/.MainActivity --es welcome run >/dev/null 2>&1; sleep 3
-check "setup guide: first screen" assert_text "Welcome to FireFrame|Willkommen bei FireFrame"
-check "setup guide: choices" assert_text "Set up|Einrichten"
+read_screen
+check "setup guide: first screen" assert_seen "Welcome to FireFrame|Willkommen bei FireFrame"
+check "setup guide: choices" assert_seen "Set up|Einrichten"
 key KEYCODE_BACK
 check "setup guide closes with Back" assert_no_text "Welcome to FireFrame|Willkommen bei FireFrame"
 check "back on FireFrame after the guide" assert_front $PKG
@@ -340,7 +387,7 @@ check "memory under 200 MB" memory_ok
 check "no FireFrame crash in crash log" no_crash
 
 # 10. End on the home screen.
-key KEYCODE_HOME; sleep 8
+home
 check "ends on FireFrame home" assert_front $PKG
 
 finish
