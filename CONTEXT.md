@@ -73,3 +73,17 @@ _Avoid_: Safe mode, pause
 **Quick menu**:
 FireFrame's own menu for a long press on Home, shown over Amazon's (profiles, apps, sleep, mirroring, settings).
 _Avoid_: HUD, Home menu
+
+### Settings
+
+**Setting**:
+A choice the user makes about how FireFrame looks or behaves, with a default: a value from a fixed list (night mode, dock size, language) or typed in (the weather city). What FireFrame keeps for itself (a moon-button override, when the weather was last fetched) is not a Setting.
+_Avoid_: Option, preference, config
+
+**Settings menu**:
+FireFrame's own settings screen, opened top right: pages of Settings, plus action rows that do something when pressed (Hidden apps, Check for updates, Install update, Setup guide) and hold no value.
+_Avoid_: Preferences screen, Fire TV settings (Amazon's, a different thing)
+
+**Setup guide**:
+The step-by-step introduction on a fresh install that offers a few Settings one at a time. There is also a version on the computer (`fireframe.sh setup`).
+_Avoid_: Welcome, onboarding, wizard
