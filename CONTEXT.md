@@ -84,6 +84,20 @@ _Avoid_: Dark mode, dimming, night veil (the veil is how it is drawn)
 On Schedule, a press of the moon button that goes against the schedule until the current night or day ends. Then the schedule is followed again.
 _Avoid_: Manual night, toggle
 
+### From the internet
+
+**Weather line**:
+The current weather shown after the date ("Cloudy  12°C"), for the city the user picked. Hidden when weather is off, no city is set, or the reading is too old to trust.
+_Avoid_: Forecast, weather widget
+
+**Picture of the day**:
+A wallpaper source: one new picture a day from Wikimedia Commons or from NASA, shown with a credit line. Only pictures wide and big enough for the TV are kept.
+_Avoid_: Daily, APOD, wallpaper of the day
+
+**Update check**:
+FireFrame asking its releases whether a newer version is out: about once a day by itself, or at once from the Settings menu. It only tells the user; installing always takes their OK.
+_Avoid_: Updater, auto-update
+
 ### Settings
 
 **Setting**:
