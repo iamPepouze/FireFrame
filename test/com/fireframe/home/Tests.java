@@ -46,6 +46,7 @@ public class Tests {
 
         crashGuard();
         TakeoverTests.run();
+        DockTests.run();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));
