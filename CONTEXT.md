@@ -102,8 +102,12 @@ _Avoid_: Sun schedule, daylight
 A wallpaper source: one new picture a day from Wikimedia Commons or from NASA, shown with a credit line. Only pictures wide and big enough for the TV are kept.
 _Avoid_: Daily, APOD, wallpaper of the day
 
+**Release**:
+A numbered version of FireFrame published on GitHub with its APK, signed with the key of the repo that publishes it. A TV only takes Releases signed with the same key as the FireFrame it has. This fork's Releases are numbered as the upstream version they are built on plus a fork counter (1.2.0.1).
+_Avoid_: Build (one is made on every compile), version (a Release has one)
+
 **Update check**:
-FireFrame asking its releases whether a newer version is out: about once a day by itself, or at once from the Settings menu. It only tells the user; installing always takes their OK.
+FireFrame asking its Releases whether a newer version is out: about once a day by itself, or at once from the Settings menu. It only tells the user; installing always takes their OK.
 _Avoid_: Updater, auto-update
 
 ### Settings

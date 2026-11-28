@@ -87,7 +87,7 @@ Install FireFrame on my Fire TV: https://github.com/dyascj/FireFrame
 My Fire TV's IP address is <ip address>. It's a <model, from Settings > My Fire TV > About>.
 
 1. Clone the repo. Read README.md, fireframe.sh and debloat.txt before running anything.
-2. Install what's missing to build it (Java 17, Android SDK, adb), as build.sh describes.
+2. Install what's missing to build it (Java 17 or newer, Android SDK, adb), as build.sh describes.
 3. Run ./fireframe.sh install <ip>. Tell me when to accept the debugging prompt on the TV.
 4. Run ./fireframe.sh debloat <ip> --dry-run and explain each group in debloat.txt in plain
    words. Ask me which groups I want before turning anything off.
@@ -106,15 +106,15 @@ A step-by-step guide on your computer: it installs FireFrame if needed, then exp
 
 ## Install it by hand
 
-You need `adb` and, to build it yourself, Java 17 and the Android SDK. On a Mac:
+You need `adb` and, to build it yourself, Java 17 or newer and the Android SDK. On a Mac:
 
 ```sh
 brew install --cask android-platform-tools android-commandlinetools
 brew install openjdk@17
-sdkmanager "platforms;android-34" "build-tools;34.0.0"
+sdkmanager "platforms;android-34" "build-tools;37.0.0"
 ```
 
-On Linux, install a JDK 17 and the SDK with `sdkmanager`, then set `ANDROID_HOME`. `build.sh` also looks in `~/Android/Sdk` and `~/jdk/jdk-17*`.
+On Linux, install a JDK 17 or newer (Debian 13: `openjdk-21-jdk-headless`) and the SDK with `sdkmanager`, then set `ANDROID_HOME`. `build.sh` also looks in `~/Android/Sdk` and `~/jdk/jdk-17*`.
 
 Then:
 

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds out/fireframe.apk. No Gradle: just the Android SDK's own tools, so it builds in seconds.
-# Needs Java 17 and the Android SDK (platform 34, build-tools 34):
+# Needs Java 17 or newer and the Android SDK (platform 34, build-tools 37):
 #   macOS:  brew install openjdk@17 && brew install --cask android-commandlinetools
-#           sdkmanager "platforms;android-34" "build-tools;34.0.0"
+#           sdkmanager "platforms;android-34" "build-tools;37.0.0"
 # Build approach borrowed from TV Detox (https://github.com/Ansub/tv-detox), MIT.
 set -e
 cd "$(dirname "$0")"
@@ -11,8 +11,8 @@ cd "$(dirname "$0")"
 [ -n "$JAVA_HOME" ] && export PATH="$JAVA_HOME/bin:$PATH"
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 [ -n "$SDK" ] || for d in /opt/homebrew/share/android-commandlinetools "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do [ -d "$d" ] && SDK=$d && break; done
-BT=$SDK/build-tools/34.0.0; JAR=$SDK/platforms/android-34/android.jar
-[ -f "$JAR" ] && [ -d "$BT" ] || { echo "Android SDK not found. Set ANDROID_HOME, and install platforms;android-34 and build-tools;34.0.0." >&2; exit 1; }
+BT=$SDK/build-tools/37.0.0; JAR=$SDK/platforms/android-34/android.jar
+[ -f "$JAR" ] && [ -d "$BT" ] || { echo "Android SDK not found. Set ANDROID_HOME, and install platforms;android-34 and build-tools;37.0.0." >&2; exit 1; }
 
 rm -rf out; mkdir -p out/classes out/dex
 

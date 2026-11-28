@@ -2,5 +2,5 @@
 <resources>
     <!-- The GitHub repo whose releases the updater follows (owner/name). A fork that publishes
          its own releases, signed with its own key, changes this to its own repo. -->
-    <string name="update_repo">dyascj/FireFrame</string>
+    <string name="update_repo">iamPepouze/FireFrame</string>
 </resources>
