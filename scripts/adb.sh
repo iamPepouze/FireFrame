@@ -36,7 +36,7 @@ connect() {
 # home is how FireFrame gets the Home button there: "logwatcher" (HomeWatcher, which needs READ_LOGS and
 # the overlay permission) or "accessibility" (HomeService, and installing updates needs the installer
 # permission). The split at SDK 26 is the same as HomeWatcher.wanted() on the Java side: change both.
-# Nothing else compares SDK numbers.
+# Nothing outside this table compares SDK numbers.
 fireos() {
   case "$1" in
     25) fo_name="Fire OS 6"; fo_home=logwatcher
