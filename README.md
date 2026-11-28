@@ -255,7 +255,7 @@ Fire OS asks for that one OK on every app install outside Amazon's Appstore, so 
 
 Settings > Updates > "Check for updates" checks right away, and Settings > Updates > "Automatic update check" (on or off) controls the daily check. Fire OS 8 is Android 11, which can't install silently (only Android 12 and later can, and only for the app that installed it), so every update needs one OK on the TV.
 
-**Forks.** The updater follows the releases of the repo named in `app/res/values/config.xml` (`update_repo`). A fork that publishes its own releases changes it to its own `owner/name`. Releases must be signed with the same `key.jks` as the build on the TV, or Android refuses the update, so keep that file safe and never commit it.
+**Forks.** The updater follows the releases of the repo named in `app/res/values/config.xml` (`update_repo`). A fork that publishes its own releases changes it to its own `owner/name`. Releases must be signed with the same `key.jks` as the build on the TV, or Android refuses the update, so keep that file safe and never commit it. To build with it in a clone that has its own `key.jks`, put `KEYSTORE=<path>` and `KEYSTORE_PASS=<password>` in a `.env` file at the repo root (gitignored): `build.sh` reads it.
 
 **Making a Release.** Bump `versionName` and `versionCode` in `app/AndroidManifest.xml` in a pull request, merge it, then run `./release-check.sh v<versionName>` and push the tag (`git tag v<versionName> && git push origin v<versionName>`). GitHub Actions checks the version, runs the tests, builds and signs the APK and makes a Release draft. TVs can't see a draft: try it on a TV, then press Publish. The `release` environment and its secrets are described at the top of `.github/workflows/release.yml`.
 

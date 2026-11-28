@@ -90,8 +90,18 @@ home_off() {
 }
 
 do_install() {
-  [ -f out/fireframe.apk ] || ./build.sh
-  "$ADB" -s "$IP" install -r out/fireframe.apk
+  if [ -f out/fireframe.apk ]; then echo "Installing the APK already in out/fireframe.apk. Run ./build.sh first for a fresh build."
+  else ./build.sh; fi
+  if ! res=$("$ADB" -s "$IP" install -r out/fireframe.apk 2>&1); then
+    echo "$res"
+    case "$res" in *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
+      echo "The FireFrame on the TV was signed with another key, so Android won't update it."
+      echo "Build with that key: set KEYSTORE and KEYSTORE_PASS (or put them in .env), run ./build.sh, then install again."
+      echo "No such key? ./fireframe.sh undo <tv-ip> --uninstall removes FireFrame and its settings, then install again." ;;
+    esac
+    exit 1
+  fi
+  echo "$res"
   home_on
   if [ "$(fireos "$(sdk)" home)" = accessibility ]; then
     tv appops set $PKG REQUEST_INSTALL_PACKAGES allow # so "Update" in FireFrame's settings can install updates

@@ -31,6 +31,9 @@ else (cd out/dex && jar uf ../unsigned.apk classes.dex); fi
 "$BT/zipalign" -f 4 out/unsigned.apk out/aligned.apk
 
 # A signing key is made on first build. Keep key.jks: updates must be signed with the same key.
+# A gitignored .env can name another key (KEYSTORE, KEYSTORE_PASS), e.g. the one the TV's FireFrame was signed with.
+# Variables already set (the release workflow's) win over it.
+if [ -z "$KEYSTORE" ] && [ -f .env ]; then set -a; . ./.env; set +a; fi
 KS=${KEYSTORE:-key.jks}; PASS=${KEYSTORE_PASS:-fireframe}
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias fireframe \
   -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=FireFrame" >/dev/null 2>&1
