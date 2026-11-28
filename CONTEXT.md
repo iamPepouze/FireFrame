@@ -110,6 +110,10 @@ _Avoid_: Daily, APOD, wallpaper of the day
 A numbered version of FireFrame published on GitHub with its APK, signed with the key of the repo that publishes it. A TV only takes Releases signed with the same key as the FireFrame it has. This fork's Releases are numbered as the upstream version they are built on plus a fork counter (1.2.0.1).
 _Avoid_: Build (one is made on every compile), version (a Release has one)
 
+**Release draft**:
+A Release prepared from a version tag but not yet published. TVs can't see it and the Update check ignores it. It becomes a Release only when published, after it has been tried on a TV.
+_Avoid_: Pre-release, unpublished release
+
 **Update check**:
 FireFrame asking its Releases whether a newer version is out: about once a day by itself, or at once from the Settings menu. It only tells the user; installing always takes their OK.
 _Avoid_: Updater, auto-update
