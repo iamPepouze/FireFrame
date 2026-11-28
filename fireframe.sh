@@ -328,7 +328,7 @@ undo)
     rm -f "$LOG"; tv rm -f $TVLOG
   else
     echo "No record of what was turned off, so turning on everything in debloat.txt."
-    grep -v '^[[:space:]]*#' debloat.txt | while read -r tier pkg note; do
+    grep -v '^[[:space:]]*#' debloat.txt | while read -r _ pkg note; do
       [ -n "$pkg" ] && tv pm enable "$pkg" >/dev/null 2>&1 && echo "turned on  $pkg" || true
     done
   fi

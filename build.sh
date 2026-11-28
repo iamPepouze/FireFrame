@@ -35,4 +35,7 @@ KS=${KEYSTORE:-key.jks}; PASS=${KEYSTORE_PASS:-fireframe}
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias fireframe \
   -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=FireFrame" >/dev/null 2>&1
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out out/fireframe.apk out/aligned.apk
-echo "Built out/fireframe.apk ($(du -k out/fireframe.apk | cut -f1) KB)"
+# The signing certificate's SHA-256, as read back from the APK. The release workflow checks it against
+# the fork's; check.yml checks it against key.jks, so a change in apksigner's output fails on a PR.
+"$BT/apksigner" verify --print-certs out/fireframe.apk | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u > out/cert.sha256
+echo "Built out/fireframe.apk ($(du -k out/fireframe.apk | cut -f1) KB), certificate SHA-256 $(cat out/cert.sha256)"

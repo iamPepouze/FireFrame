@@ -1,11 +1,11 @@
-# Runs the tests and a full build on every pull request and push to main. No secrets: build.sh signs
-# with a throwaway key it makes itself, so this also works for pull requests from forks.
+# Runs on every pull request: lint, tests, and a full build. No secrets: build.sh signs with a
+# throwaway key it makes itself, so this also works for pull requests from forks.
+# Not on pushes to main: the ruleset on main requires this job ("check") to pass on a PR that is up to
+# date with main, and the release workflow tests and builds the tagged commit again.
 name: Check
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -15,6 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck
+        run: shellcheck -S warning ./*.sh
+      - name: actionlint
+        env:
+          V: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tgz" "https://github.com/rhysd/actionlint/releases/download/v$V/actionlint_${V}_linux_amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -26,3 +37,8 @@ jobs:
           "$SM" "platforms;android-34" "build-tools;37.0.0" >/dev/null
       - run: ./test.sh
       - run: ./build.sh
+      - name: The certificate build.sh reads back is the key it signed with
+        run: |
+          KEY=$(keytool -list -v -keystore key.jks -storepass fireframe -alias fireframe | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d : | tr 'A-F' 'a-f')
+          APK=$(cat out/cert.sha256)
+          if [ -z "$KEY" ] || [ "$APK" != "$KEY" ]; then echo "::error::out/cert.sha256 is '$APK', key.jks is '$KEY'"; exit 1; fi
