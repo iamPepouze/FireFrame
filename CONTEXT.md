@@ -74,6 +74,16 @@ _Avoid_: Safe mode, pause
 FireFrame's own menu for a long press on Home, shown over Amazon's (profiles, apps, sleep, mirroring, settings).
 _Avoid_: HUD, Home menu
 
+### Night mode
+
+**Night mode**:
+A warm, dark veil over FireFrame (and, if chosen, over other apps) for the evening. Off, Manual (on and off with the moon button) or Schedule (on between two hours).
+_Avoid_: Dark mode, dimming, night veil (the veil is how it is drawn)
+
+**Moon override**:
+On Schedule, a press of the moon button that goes against the schedule until the current night or day ends. Then the schedule is followed again.
+_Avoid_: Manual night, toggle
+
 ### Settings
 
 **Setting**:
