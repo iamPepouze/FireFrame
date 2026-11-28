@@ -74,19 +74,6 @@ public class HomeScreen extends FrameLayout {
         void setNightVeil(float alpha);
     }
 
-    // The dock when nothing is saved yet: these, in order, if installed, topped up to six with other apps.
-    static final String[] DEFAULT_DOCK = {
-        "com.netflix.ninja",
-        "com.amazon.firetv.youtube", "com.google.android.youtube.tv",
-        "com.disney.disneyplus",
-        "com.hulu.plus", "com.hulu.livingroomplus",
-        "com.crunchyroll.crunchyroid",
-        "com.amazon.firebat", "com.amazon.amazonvideo.livingroom",
-        "com.wbd.stream", "com.hbo.hbonow",
-        "com.apple.atve.amazon.appletv", "com.apple.atve.androidtv.appletv",
-        "com.cbs.ott", "com.plexapp.android", "com.spotify.tv.android",
-    };
-
     // White logos in assets/logos. Apps without one show their own icon in grey.
     static final Map<String, String> LOGOS = new HashMap<>();
     static {
@@ -158,12 +145,12 @@ public class HomeScreen extends FrameLayout {
             postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
         }
     };
-    List<String> dock = new ArrayList<>();
+    final Dock dock; // the Dock itself, shared with the other copy
+    // The Shown dock as its tiles are drawn, in order. In Move mode it is the draft order, until the move ends.
+    List<String> drawn = new ArrayList<>();
     boolean appsChanged;
-    static int dockVersion;
     static int lastDock; // the dock app last focused, in either copy
-    int seenDockVersion = -1;
-    int builtTileW; // the dock tile width the dock was last built with
+    int builtRevision = -1, builtDisplay = -1; // the Dock's revisions the tiles were last built with
     boolean dockBuilt;
     ValueAnimator dockAnim;
 
@@ -188,6 +175,7 @@ public class HomeScreen extends FrameLayout {
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
         L.lang = prefs.getString("lang", "auto");
         pm = ctx.getPackageManager();
+        dock = FireFrameApp.dock(ctx);
         DisplayMetrics dm = new DisplayMetrics();
         ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
         screenW = Math.max(dm.widthPixels, dm.heightPixels);
@@ -385,7 +373,7 @@ public class HomeScreen extends FrameLayout {
         Updater.check(ctx, () -> showCaption(String.format(L.t("FireFrame %s is out. Update it from Settings, top right."), Updater.available(ctx))));
         if (reset) while (!layers.isEmpty()) closeLayer();
         if (!wall.wallpaperKey().equals(wall.shownWallpaper) || wall.seenPhotoVersion != Wallpapers.photoVersion) wall.showWallpaper(wall.wallpaperKey());
-        if ((appsChanged || seenDockVersion != dockVersion || builtTileW != tileW()) && layers.isEmpty()) buildDock();
+        if ((appsChanged || builtRevision != dock.revision() || builtDisplay != dock.displayRevision()) && layers.isEmpty()) buildDock();
         if (!layers.isEmpty() || dockRow.getChildCount() == 0) return;
         View f = findFocus();
         // Both copies keep focus on the same dock app, so swapping one for the other can't be seen.
@@ -422,9 +410,12 @@ public class HomeScreen extends FrameLayout {
 
     // Every app that can be opened, by name, except the ones the user hid.
     Map<String, String> installed() {
-        Map<String, String> all = installedAll(), shown = new LinkedHashMap<>();
-        String hidden = prefs.getString("hidden_apps", "");
-        for (Map.Entry<String, String> a : all.entrySet()) if (!CsvList.has(hidden, a.getKey())) shown.put(a.getKey(), a.getValue());
+        return withoutHidden(installedAll());
+    }
+
+    Map<String, String> withoutHidden(Map<String, String> all) {
+        Map<String, String> shown = new LinkedHashMap<>();
+        for (Map.Entry<String, String> a : all.entrySet()) if (!dock.isHidden(a.getKey())) shown.put(a.getKey(), a.getValue());
         return shown;
     }
 
@@ -445,23 +436,6 @@ public class HomeScreen extends FrameLayout {
         return sorted;
     }
 
-    List<String> dockApps(Map<String, String> apps) {
-        List<String> out = new ArrayList<>();
-        String saved = prefs.getString("dock", null);
-        if (saved != null) {
-            for (String p : saved.split(",")) {
-                if (p.startsWith(Folders.FOLDER_PREFIX) ? !folders.folderApps(p, apps).isEmpty() : apps.containsKey(p)) out.add(p); // empty folders go
-            }
-            return out;
-        }
-        for (String p : DEFAULT_DOCK) if (apps.containsKey(p) && !out.contains(p)) out.add(p);
-        for (String p : apps.keySet()) {
-            if (out.size() >= 6) break;
-            if (!out.contains(p) && !isSystem(p)) out.add(p);
-        }
-        return out;
-    }
-
     boolean isSystem(String p) {
         try {
             return (pm.getApplicationInfo(p, 0).flags & ApplicationInfo.FLAG_SYSTEM) != 0;
@@ -475,33 +449,25 @@ public class HomeScreen extends FrameLayout {
     int tileW() { return compact() ? 240 : 288; }
     int tileH() { return compact() ? 168 : 200; }
 
-    void saveDock() {
-        // Hidden apps aren't in the shown dock, but they keep a place in the saved one: shown again, they are back on the dock.
-        List<String> saved = new ArrayList<>(dock);
-        for (String p : prefs.getString("dock", "").split(",")) {
-            if (!p.isEmpty() && !saved.contains(p) && CsvList.has(prefs.getString("hidden_apps", ""), p)) saved.add(p);
-        }
-        prefs.edit().putString("dock", TextUtils.join(",", saved)).apply();
-        dockVersion++;
-    }
-
     void buildDock() {
         move.cancelMoveQuiet(); // the tiles are about to be replaced
         appsChanged = false;
-        seenDockVersion = dockVersion;
-        Map<String, String> apps = installed();
+        Map<String, String> all = installedAll(), apps = withoutHidden(all);
+        dock.prune(all.keySet()); // uninstalled apps leave the dock and their Folders
+        dock.defaultIfUnsaved(new ArrayList<>(all.keySet()), this::isSystem);
+        builtRevision = dock.revision();
+        builtDisplay = dock.displayRevision();
         View focused = findFocus();
         int keep = focused != null && focused.getParent() == dockRow ? dockRow.indexOfChild(focused) : 0;
-        dock = dockApps(apps);
-        builtTileW = tileW();
+        drawn = dock.shown();
         layoutDock(dockBuilt);
         dockBuilt = true;
         dockRow.removeAllViews();
-        for (String p : dock) {
-            View t = p.startsWith(Folders.FOLDER_PREFIX) ? folders.folderTile(p, tileW(), tileH()) : tile(p, apps.get(p), tileW(), tileH(), DOCK, null);
+        for (String p : drawn) {
+            View t = Dock.isFolder(p) ? folders.folderTile(p, tileW(), tileH()) : tile(p, apps.get(p), tileW(), tileH(), DOCK, null);
             dockRow.addView(t, new LinearLayout.LayoutParams(px(tileW()), px(tileH())));
         }
-        if (dock.isEmpty()) {
+        if (drawn.isEmpty()) {
             View add = plusTile();
             add.setOnClickListener(folders::openDockPicker);
             dockRow.addView(add, new LinearLayout.LayoutParams(px(tileW()), px(tileH())));
@@ -522,7 +488,7 @@ public class HomeScreen extends FrameLayout {
 
     // The dock's place. A change of width glides smoothly, always around the centre.
     void layoutDock(boolean animate) {
-        int[] box = dockBox(dock.size()); // an empty dock still shows its plus tile
+        int[] box = dockBox(drawn.size()); // an empty dock still shows its plus tile
         final FrameLayout.LayoutParams to = at(box[0], box[1], box[2], box[3]);
         if (dockAnim != null) dockAnim.cancel();
         final FrameLayout.LayoutParams now = (FrameLayout.LayoutParams) glass.getLayoutParams();
@@ -805,19 +771,18 @@ public class HomeScreen extends FrameLayout {
     void appMenu(final View anchor, final String p, int where, final String folder) {
         final List<String> items = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
-        final int i = dock.indexOf(p);
+        final boolean onDock = drawn.contains(p);
         if (where == DOCK) {
             items.add(L.t("Remove from Home"));
-            actions.add(() -> removeFromDock(i));
+            actions.add(() -> removeFromDock(p));
         } else if (where == FOLDER) {
             items.add(L.t("Take out of folder"));
             actions.add(() -> folders.takeOut(p, folder));
         } else {
-            items.add(L.t(i >= 0 ? "Remove from Home" : "Add to Home"));
+            items.add(L.t(onDock ? "Remove from Home" : "Add to Home"));
             actions.add(() -> {
-                if (i >= 0) {
-                    dock.remove(p);
-                    saveDock();
+                if (onDock) {
+                    dock.removeFromDock(p);
                     buildDock();
                     showCaption(L.t("Removed from Home"));
                     return;
@@ -894,7 +859,7 @@ public class HomeScreen extends FrameLayout {
 
     // Takes the app out of FireFrame's lists only. Its dock and folder places stay saved, so it comes back there.
     void hideApp(String p) {
-        prefs.edit().putString("hidden_apps", CsvList.add(prefs.getString("hidden_apps", ""), p)).apply();
+        dock.hide(p);
         while (!layers.isEmpty()) closeLayer(); // the drawer or folder it was opened from
         buildDock();
         showCaption(L.t("App hidden"));
@@ -903,8 +868,7 @@ public class HomeScreen extends FrameLayout {
     // The hidden apps, as the grid of them shows: the installed ones only.
     Map<String, String> hiddenMap() {
         Map<String, String> all = installedAll(), out = new LinkedHashMap<>();
-        String hidden = prefs.getString("hidden_apps", "");
-        for (Map.Entry<String, String> a : all.entrySet()) if (CsvList.has(hidden, a.getKey())) out.put(a.getKey(), a.getValue());
+        for (Map.Entry<String, String> a : all.entrySet()) if (dock.isHidden(a.getKey())) out.put(a.getKey(), a.getValue());
         return out;
     }
 
@@ -917,12 +881,13 @@ public class HomeScreen extends FrameLayout {
         showGrid(L.t("Hidden apps"), L.t("Press OK on an app to show it again"), hidden, PICK, HIDDEN_TOKEN, anchor);
     }
 
-    void removeFromDock(int i) {
-        if (i < 0 || i >= dock.size()) return;
-        dock.remove(i);
-        saveDock();
+    // Remove from Home, from the dock tile itself: the focus stays where the tile was.
+    void removeFromDock(String p) {
+        int i = drawn.indexOf(p);
+        if (i < 0) return;
+        dock.removeFromDock(p);
         buildDock();
-        focusDock(Math.min(i, dock.size() - 1));
+        focusDock(Math.min(i, drawn.size() - 1));
     }
 
     void openSettingsMenu(final View anchor) {

@@ -39,6 +39,15 @@ public class FireFrameApp extends Application {
         return takeover;
     }
 
+    private static Dock dock;
+
+    // The process's one Dock, on FireFrame's saved values: the App screen and the Overlay share it, so a change
+    // made on one is there for the other. Main thread only, like Dock itself.
+    static Dock dock(Context c) {
+        if (dock == null) dock = new Dock(PrefsStore.of(c.getApplicationContext()));
+        return dock;
+    }
+
     static CrashGuard crashGuard(Context c) {
         return new CrashGuard(PrefsStore.of(c));
     }
