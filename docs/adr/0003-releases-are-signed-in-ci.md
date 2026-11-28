@@ -6,7 +6,7 @@ Pushing a `v*` tag makes GitHub Actions build, sign and upload a Release draft. 
 - The release job uses only `actions/*` steps pinned by commit SHA, plus the `gh` CLI. No third-party actions touch the key.
 - The offline backup stays the source of truth. The secret is a copy.
 
-The job also fails unless the signed APK's certificate matches the fork's known SHA-256 (`364f3ed2…c371`). Without the secret, `build.sh` would quietly make a new key, and no TV could install that APK.
+The job also fails unless the signed APK's certificate matches the fork's known SHA-256 (`364f3ed2…c371`). A missing secret already makes signing fail, but a wrong key would sign without complaint, and no TV could install that APK. Left to itself, `build.sh` even makes a new key quietly.
 
 ## Considered Options
 

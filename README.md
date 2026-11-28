@@ -314,7 +314,7 @@ It could. If Home stops opening FireFrame after an update, run `./fireframe.sh i
 | `app/src/.../MainActivity.java` | FireFrame as an app, and the boot receiver |
 | `app/src/.../Updater.java` | checks GitHub releases and installs updates |
 | `app/src/.../Weather.java`, `L.java` | the weather, and the English and German texts |
-| `test.sh` | checks the plain Java parts (version compare, weather codes, translations) with just a JDK |
+| `test.sh` | checks the plain Java parts (version compare, release check, weather codes, translations) with just a JDK |
 | `build.sh` | builds the APK with the SDK's own tools, no Gradle, in about ten seconds |
 | `release-check.sh` | checks a `v*` tag against the version before it becomes a Release |
 | `.github/workflows/` | tests and builds every pull request, and turns a `v*` tag into a Release draft |

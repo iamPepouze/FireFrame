@@ -30,7 +30,6 @@ jobs:
       contents: write
     env:
       TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
       # The fork's signing certificate (public). An APK signed with anything else can't update a TV.
       CERT_SHA256: 364f3ed2e3124af99ce836e226220d713dbb664eebd4c3b112317c10f514c371
     steps:
@@ -42,6 +41,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Check the tag against the version
+        id: version
         run: ./release-check.sh "$TAG"
       - name: Install Android platform 34 and build-tools 37.0.0
         run: |
@@ -62,7 +62,11 @@ jobs:
         run: |
           CERTS=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/fireframe.apk | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)
           [ "$CERTS" = "$CERT_SHA256" ] || { echo "::error::APK signed with ${CERTS:-no certificate}, expected $CERT_SHA256. Check the KEYSTORE_BASE64 and KEYSTORE_PASS secrets." ; exit 1; }
+          echo "APK_CERT=$CERTS" >> "$GITHUB_ENV"
       - name: Make the Release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV: ${{ steps.version.outputs.previous }}
         run: |
           V=${TAG#v}
           # A published Release is what TVs install: never touch it. A draft from an earlier run is replaced.
@@ -71,13 +75,14 @@ jobs:
           while read -r ID _; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$ID"; done < existing.txt
 
           BASE=$(echo "$V" | cut -d. -f1-3)
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > notes.md
+          # Notes from the PRs merged since the previous v* tag (release-check.sh found it).
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" ${PREV:+-f previous_tag_name="$PREV"} --jq .body > notes.md
           cat >> notes.md <<NOTES
 
           ---
           Built on upstream [FireFrame $BASE](https://github.com/dyascj/FireFrame/releases/tag/v$BASE).
 
-          Signing certificate SHA-256: \`$CERT_SHA256\`
+          Signing certificate SHA-256: \`$APK_CERT\`
           NOTES
           cp out/fireframe.apk "out/fireframe-$V.apk"
           gh release create "$TAG" "out/fireframe-$V.apk" --draft --verify-tag --title "FireFrame $V" --notes-file notes.md
