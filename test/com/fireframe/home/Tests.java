@@ -45,6 +45,7 @@ public class Tests {
         check("Format strings keep %s", String.format(L.t("Weather: %s"), "Berlin").equals("Wetter: Berlin"));
 
         crashGuard();
+        TakeoverTests.run();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));

@@ -2,7 +2,6 @@ package com.fireframe.home;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -60,6 +59,21 @@ import java.util.Set;
 // as an overlay the instant Amazon's home screen opens, because Fire OS holds app launches back for
 // 5 seconds after the Home button.
 public class HomeScreen extends FrameLayout {
+    // What this home screen is shown by: the App screen (MainActivity) or a service drawing the Overlay. Whatever
+    // only one of them can do goes through here; a host that can't do something does nothing for it.
+    interface Host {
+        boolean isAppScreen(); // else the Overlay
+        // The Quick menu is done: QuickMenu.HUD_CLOSED if it was just closed, else the choice. Only the accessibility
+        // service has one.
+        void quickMenuClosed(int which);
+        void menusClosed(); // the last menu open on this screen has closed
+        // Opens an app by pressing its tile on Amazon's launcher, else otherwise. False if this host can't.
+        boolean launchThroughAmazon(String label, Runnable otherwise);
+        void finish();
+        // The night veil over other apps, until #6 moves it to the accessibility service.
+        void setNightVeil(float alpha);
+    }
+
     // The dock when nothing is saved yet: these, in order, if installed, topped up to six with other apps.
     static final String[] DEFAULT_DOCK = {
         "com.netflix.ninja",
@@ -95,7 +109,7 @@ public class HomeScreen extends FrameLayout {
 
     // Other home screens, and Fire OS internals that list themselves as apps, never show up.
     static final Set<String> HIDDEN = new HashSet<>(Arrays.asList(
-        HomeService.AMAZON_HOME, "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
+        Takeover.AMAZON_HOME, "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
         "com.google.android.leanbacklauncher",
         "com.amazon.ftv.profilepicker", "com.amazon.ftv.screensaver", "com.amazon.ssm",
         "com.amazon.vizzini.ftvcds", "com.android.providers.downloads.ui"));
@@ -165,10 +179,12 @@ public class HomeScreen extends FrameLayout {
     };
 
     final Context ctx;
+    final Host host;
 
-    HomeScreen(Context c) {
+    HomeScreen(Context c, Host host) {
         super(c);
         ctx = c;
+        this.host = host;
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
         L.lang = prefs.getString("lang", "auto");
         pm = ctx.getPackageManager();
@@ -355,7 +371,7 @@ public class HomeScreen extends FrameLayout {
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
         long now = System.currentTimeMillis();
         if (reset) homeResetAt = now;
-        else if (ctx instanceof Activity && now - homeResetAt < 15000) {
+        else if (host.isAppScreen() && now - homeResetAt < 15000) {
             reset = true;
             homeResetAt = 0;
         }
@@ -554,14 +570,13 @@ public class HomeScreen extends FrameLayout {
     void launch(final String p, String label) {
         noteRecent(p);
         // The Appstore's screens are Amazon's launcher on Fire OS 7: leave them alone until Home.
-        if (p.equals(HomeService.APPSTORE)) {
-            HomeService.pause(false);
+        if (p.equals(Takeover.APPSTORE)) {
+            FireFrameApp.takeover(ctx).pause(false);
             startApp(p);
             return;
         }
         // On the overlay, in the 5 seconds after Home, only Amazon's launcher can open apps right away.
-        if (ctx instanceof HomeService) ((HomeService) ctx).launchThroughAmazon(label, () -> startApp(p), 0);
-        else startApp(p);
+        if (!host.launchThroughAmazon(label, () -> startApp(p))) startApp(p);
     }
 
     void startApp(String p) {
@@ -869,7 +884,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     boolean canUninstall(String p) {
-        return !p.equals(ctx.getPackageName()) && !p.equals(HomeService.AMAZON_HOME) && !isSystem(p);
+        return !p.equals(ctx.getPackageName()) && !p.equals(Takeover.AMAZON_HOME) && !isSystem(p);
     }
 
     // The standard Android dialog asks for the OK.
@@ -911,26 +926,26 @@ public class HomeScreen extends FrameLayout {
     }
 
     void openSettingsMenu(final View anchor) {
-        boolean amazon = isInstalled(HomeService.AMAZON_HOME);
+        boolean amazon = isInstalled(Takeover.AMAZON_HOME);
         final List<String> items = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
         items.add(L.t("FireFrame settings"));
         actions.add(() -> settings.openSettings(anchor));
         items.add(L.t(amazon ? "Fire TV settings" : "TV settings"));
         actions.add(() -> {
-            HomeService.pause(true);
+            FireFrameApp.takeover(ctx).pause(true);
             // Amazon's own settings screen. Settings.ACTION_SETTINGS goes through Amazon's home screen on Fire OS 7 and 8.
             if (!start(new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
-                    .setPackage(HomeService.AMAZON_HOME))) start(new Intent(Settings.ACTION_SETTINGS));
+                    .setPackage(Takeover.AMAZON_HOME))) start(new Intent(Settings.ACTION_SETTINGS));
         });
         if (amazon) {
             items.add(L.t("Amazon home screen"));
             actions.add(() -> {
-                HomeService.pause(false);
+                FireFrameApp.takeover(ctx).pause(false);
                 Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                        .setPackage(HomeService.AMAZON_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        .setPackage(Takeover.AMAZON_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (!start(home)) showCaption(L.t("Amazon's home screen isn't available"));
-                else if (ctx instanceof Activity) ((Activity) ctx).finish();
+                else host.finish();
             });
         }
         final String update = Updater.available(ctx);
@@ -1089,7 +1104,7 @@ public class HomeScreen extends FrameLayout {
         ViewGroup layer = layers.remove(layers.size() - 1);
         if (layer == hud.hudLayer) { // the quick menu was closed (Back, or Home): Amazon's menu under it goes too
             hud.hudLayer = null;
-            if (ctx instanceof HomeService) HomeService.hudClosed(-1);
+            host.quickMenuClosed(QuickMenu.HUD_CLOSED);
         }
         root.removeView(layer);
         top().setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
@@ -1101,7 +1116,7 @@ public class HomeScreen extends FrameLayout {
             settings.checkStatus = settings.installStatus = null;
         }
         if (layers.isEmpty() && appsChanged) buildDock();
-        if (layers.isEmpty() && (ctx instanceof HomeService || ctx instanceof HomeWatcher)) HomeService.menusClosed();
+        if (layers.isEmpty()) host.menusClosed();
     }
 
     ViewGroup top() {

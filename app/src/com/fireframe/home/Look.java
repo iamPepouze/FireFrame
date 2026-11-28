@@ -82,7 +82,7 @@ final class Look {
         // "Also in other apps": one window above everything dims all of it, so this screen's own veil steps aside.
         // Only the overlay copy drives that window, since the activity copy sits under it.
         boolean all = "on".equals(s.prefs.getString("night_all", "off"));
-        if (s.ctx instanceof HomeService) HomeService.setNightVeil(all ? target : 0f);
+        s.host.setNightVeil(all ? target : 0f);
         if (all) target = 0f;
         if (target == nightShown) return;
         nightShown = target;

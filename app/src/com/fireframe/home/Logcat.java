@@ -1,0 +1,45 @@
+package com.fireframe.home;
+
+// What the logcat watcher reads in the system's logs, as Takeover events. Plain Java, so test.sh checks it.
+//
+// Event log lines name the activity coming to the front:
+//   "I am_resume_activity: [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext]"
+// Fire OS 6 keeps Home's broadcasts from other apps, so Home comes from here too: every press hands Amazon's
+// launcher a new intent, even when it's already in front and nothing resumes:
+//   "I am_new_intent: [0,123,45,com.amazon.tv.launcher/.ui.HomeActivity_vNext,android.intent.action.MAIN,...]"
+// Amazon's device control service logs every key from either remote:
+//   "I/OZ-DCS:KeyPressReceiver( 1413): Received keyCode: KEYCODE_BACK"
+final class Logcat {
+    private Logcat() {}
+
+    // The event an event log line means, to run on the main thread; null when it means nothing.
+    static Runnable event(String line, Takeover t) {
+        String component = component(line);
+        if (component == null) return null;
+        if (!line.contains("am_new_intent")) {
+            int slash = component.indexOf('/');
+            String pkg = component.substring(0, slash), cls = component.substring(slash + 1);
+            return () -> t.inFront(pkg, cls);
+        }
+        return isAmazonHome(component) ? t::homePressed : null;
+    }
+
+    // The same for a line of the Back key filter (readKeys in HomeWatcher).
+    static Runnable key(String line, Takeover t) {
+        return line.contains("KeyPressReceiver") ? t::backPressed : null;
+    }
+
+    // The "package/class" in an event log line, or null.
+    static String component(String line) {
+        int open = line.lastIndexOf('['), close = line.lastIndexOf(']');
+        if (open < 0 || close < open) return null;
+        for (String part : line.substring(open + 1, close).split(",")) {
+            if (part.indexOf('/') > 0) return part.trim();
+        }
+        return null;
+    }
+
+    static boolean isAmazonHome(String component) {
+        return component.startsWith(Takeover.AMAZON_HOME + "/") && component.contains("HomeActivity");
+    }
+}

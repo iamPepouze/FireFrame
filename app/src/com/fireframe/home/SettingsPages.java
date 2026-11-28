@@ -1,6 +1,5 @@
 package com.fireframe.home;
 
-import android.app.Activity;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -300,7 +299,7 @@ final class SettingsPages {
     // A screen with a text box. Typing needs the keyboard, which only the app can show: not the overlay in
     // the 5 seconds after Home. entry gets the text on OK; it calls close when it's done.
     void openTextEntry(View returnFocus, String titleText, String initial, final Entry entry) {
-        if (!(s.ctx instanceof Activity)) {
+        if (!s.host.isAppScreen()) {
             Toast.makeText(s.ctx, L.t("Open FireFrame from the app list to type text."), Toast.LENGTH_LONG).show();
             return;
         }
