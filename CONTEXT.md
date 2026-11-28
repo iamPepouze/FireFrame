@@ -70,6 +70,10 @@ _Avoid_: Disable, safe mode
 After repeated crashes, FireFrame stops Covering until the user opens it from the app list or it is updated. This is not a Pause: no time limit, and Home doesn't end it.
 _Avoid_: Safe mode, pause
 
+**Boot start**:
+FireFrame opening itself once the TV has finished starting up, but only if the Amazon home screen is still in front (or nothing is known yet): it never jumps over an app the user has already opened. It is not a Cover, and the Crash guard stops it. After an update, FireFrame opens itself whatever is in front.
+_Avoid_: Autostart, boot launch
+
 **Quick menu**:
 FireFrame's own menu for a long press on Home, shown over Amazon's (profiles, apps, sleep, mirroring, settings).
 _Avoid_: HUD, Home menu
