@@ -10,12 +10,14 @@ import static com.fireframe.home.Tests.check;
 final class OptionsTests {
     private OptionsTests() {}
 
+    // Options on a store holding these saved values: key, value, key, value...
     static Options saved(String... keysAndValues) {
         MemoryStore s = new MemoryStore();
         for (int i = 0; i < keysAndValues.length; i += 2) s.put(keysAndValues[i], keysAndValues[i + 1]);
         return new Options(s);
     }
 
+    // Whether r throws IllegalArgumentException, as Options does for unknown keys and bad values.
     static boolean rejects(Runnable r) {
         try { r.run(); return false; } catch (IllegalArgumentException e) { return true; }
     }
@@ -132,9 +134,10 @@ final class OptionsTests {
                 && labels.labels.equals(Arrays.asList("Always", "Only when selected", "Never")));
         check("label gives the label of a value", labels.label("focus").equals("Only when selected"));
         check("label of a value that isn't allowed is the default's", labels.label("rubbish").equals("Always"));
-        check("a Setting has its title", labels.title.equals("Labels") && Options.find(Options.HUD).title.equals("Quick menu (Beta)"));
+        check("a Setting has its title", labels.title.equals("Labels") && Options.find(Options.QUICK_MENU).title.equals("Quick menu (Beta)"));
         Options.Option city = Options.find(Options.WEATHER_CITY);
         check("the weather city is typed in, with no value list", city.typedIn() && city.values.isEmpty());
+        check("a typed-in Setting's label is the text itself", city.label("Berlin").equals("Berlin"));
         check("the wallpaper source keeps My photos", Options.find(Options.BG_SOURCE).values.contains("photos"));
     }
 }

@@ -35,7 +35,7 @@ final class Options {
             NIGHT_FROM = "night_from", NIGHT_UNTIL = "night_until";
     static final String DOCK_SIZE = "dock_size", DOCK_FIT = "dock_fit", LABELS = "labels",
             DRAWER_LABELS = "drawer_labels", GLASS = "glass", RECENT = "recent";
-    static final String UPDATE_CHECK = "update_check", AMAZON_BLOCK = "amazon_block", HUD = "hud";
+    static final String UPDATE_CHECK = "update_check", AMAZON_BLOCK = "amazon_block", QUICK_MENU = "hud"; // the Quick menu
 
     // One Setting. values are what is stored, labels what is shown, in the same order. A typed-in Setting
     // (the weather city) has no values.
@@ -64,16 +64,17 @@ final class Options {
 
         boolean allows(String value) { return value != null && (typedIn() || values.contains(value)); }
 
-        // The English label of a value; a value that isn't allowed has the default's.
+        // The English label of a value; a value that isn't allowed has the default's. A typed-in value is its own label.
         String label(String value) {
+            if (typedIn()) return value;
             int i = values.indexOf(value);
             return labels.get(i >= 0 ? i : values.indexOf(def));
         }
     }
 
-    private static String[] vl(String... valuesAndLabels) { return valuesAndLabels; }
+    private static String[] choices(String... valuesAndLabels) { return valuesAndLabels; }
 
-    private static final String[] OFF_ON = vl("off", "Off", "on", "On"), ON_OFF = vl("on", "On", "off", "Off");
+    private static final String[] OFF_ON = choices("off", "Off", "on", "On"), ON_OFF = choices("on", "On", "off", "Off");
 
     private static final Map<String, Option> ALL = new LinkedHashMap<>();
 
@@ -82,31 +83,31 @@ final class Options {
     }
 
     static {
-        add(LANG, "Language", "auto", vl("auto", "Auto", "en", "English", "de", "Deutsch"), Effect.LANGUAGE, Effect.DOCK);
-        add(CLOCK, "Clock", "auto", vl("auto", "Auto", "12", "12-hour", "24", "24-hour"));
-        add(CLOCK_SIZE, "Clock size", "normal", vl("small", "Small", "normal", "Normal", "large", "Large"), Effect.CLOCK);
+        add(LANG, "Language", "auto", choices("auto", "Auto", "en", "English", "de", "Deutsch"), Effect.LANGUAGE, Effect.DOCK);
+        add(CLOCK, "Clock", "auto", choices("auto", "Auto", "12", "12-hour", "24", "24-hour"));
+        add(CLOCK_SIZE, "Clock size", "normal", choices("small", "Small", "normal", "Normal", "large", "Large"), Effect.CLOCK);
         add(DATE, "Date", "off", OFF_ON);
         add(WEATHER, "Weather", "off", OFF_ON, Effect.WEATHER);
-        add(WEATHER_CITY, "Weather city", "", vl(), Effect.WEATHER);
-        add(TEMP, "Temperature", "auto", vl("auto", "Auto", "c", "°C", "f", "°F"), Effect.WEATHER);
-        add(BG_SOURCE, "Wallpaper source", "all", vl("all", "All", "builtin", "Built-in", "photos", "My photos",
+        add(WEATHER_CITY, "Weather city", "", choices(), Effect.WEATHER);
+        add(TEMP, "Temperature", "auto", choices("auto", "Auto", "c", "°C", "f", "°F"), Effect.WEATHER);
+        add(BG_SOURCE, "Wallpaper source", "all", choices("all", "All", "builtin", "Built-in", "photos", "My photos",
                 "wiki", "Wikimedia daily", "nasa", "NASA daily"), Effect.WALLPAPER);
-        add(SLIDE, "Slideshow", "0", vl("0", "Off", "1", "1 min", "5", "5 min", "15", "15 min", "60", "1 hour"), // minutes
+        add(SLIDE, "Slideshow", "0", choices("0", "Off", "1", "1 min", "5", "5 min", "15", "15 min", "60", "1 hour"), // minutes
                 Effect.SLIDESHOW);
-        add(NIGHT, "Night mode", "off", vl("off", "Off", "manual", "Manual", "schedule", "Schedule"), Effect.NIGHT);
-        add(NIGHT_STRENGTH, "Night strength", "medium", vl("light", "Light", "medium", "Medium", "strong", "Strong"), Effect.NIGHT);
+        add(NIGHT, "Night mode", "off", choices("off", "Off", "manual", "Manual", "schedule", "Schedule"), Effect.NIGHT);
+        add(NIGHT_STRENGTH, "Night strength", "medium", choices("light", "Light", "medium", "Medium", "strong", "Strong"), Effect.NIGHT);
         add(NIGHT_ALL, "Also in other apps (Beta)", "off", OFF_ON, Effect.NIGHT);
-        add(NIGHT_FROM, "Night from", "22", vl("20", "20:00", "21", "21:00", "22", "22:00", "23", "23:00"), Effect.NIGHT);
-        add(NIGHT_UNTIL, "Night until", "6", vl("5", "5:00", "6", "6:00", "7", "7:00", "8", "8:00"), Effect.NIGHT);
-        add(DOCK_SIZE, "Dock size", "normal", vl("normal", "Normal", "compact", "Compact"), Effect.DOCK);
+        add(NIGHT_FROM, "Night from", "22", choices("20", "20:00", "21", "21:00", "22", "22:00", "23", "23:00"), Effect.NIGHT);
+        add(NIGHT_UNTIL, "Night until", "6", choices("5", "5:00", "6", "6:00", "7", "7:00", "8", "8:00"), Effect.NIGHT);
+        add(DOCK_SIZE, "Dock size", "normal", choices("normal", "Normal", "compact", "Compact"), Effect.DOCK);
         add(DOCK_FIT, "Dynamic dock", "off", OFF_ON, Effect.DOCK);
-        add(LABELS, "Labels", "always", vl("always", "Always", "focus", "Only when selected", "never", "Never"), Effect.DOCK);
+        add(LABELS, "Labels", "always", choices("always", "Always", "focus", "Only when selected", "never", "Never"), Effect.DOCK);
         add(DRAWER_LABELS, "App names in the drawer", "on", ON_OFF);
-        add(GLASS, "Glass", "normal", vl("light", "Light", "normal", "Normal", "dark", "Dark"));
+        add(GLASS, "Glass", "normal", choices("light", "Light", "normal", "Normal", "dark", "Dark"));
         add(RECENT, "Recently used apps", "on", ON_OFF);
-        add(UPDATE_CHECK, "Automatic update check", "daily", vl("daily", "On", "off", "Off"));
+        add(UPDATE_CHECK, "Automatic update check", "daily", choices("daily", "On", "off", "Off"));
         add(AMAZON_BLOCK, "Block Amazon home screen", "on", ON_OFF);
-        add(HUD, "Quick menu (Beta)", "off", ON_OFF);
+        add(QUICK_MENU, "Quick menu (Beta)", "off", ON_OFF);
     }
 
     // Every Setting, in a fixed order.
