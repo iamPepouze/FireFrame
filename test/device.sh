@@ -28,6 +28,7 @@ tv() {
         echo "  mCurrentFocus=Window{1 u0 com.amazon.tv.launcher/.ui.HomeActivity}"
       fi ;;
     "wm size") printf 'Physical size: 3840x2160\nOverride size: 1920x1080\n' ;;
+    "logcat -d -b crash"*) printf '%s' "$CRASH_LOG" ;;
     *"uiautomator dump"*) echo '<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />' ;;
   esac
 }
@@ -68,6 +69,15 @@ assert_absent "Move|Verschieben" >/dev/null; r4=$?
 eq "rows on one screen come from one dump" "1" "$(calls "uiautomator dump")"
 eq "text and content-desc rows are found, missing ones are not" "0 0 1 0" "$r1 $r2 $r3 $r4"
 eq "a missing row prints what it looked for" "    not on screen: Night mode|Nachtmodus" "$(assert_seen "Night mode|Nachtmodus")"
+
+reset; CRASH_SINCE='11-28 15:38:39.000'; CRASH_LOG=''; no_crash; r=$?
+eq "the crash check reads only what was logged since the run started" \
+  "tv logcat -d -b crash -T '11-28 15:38:39.000' 2>/dev/null" "$(cat "$T/log")"
+eq "no crash since then passes" "0" "$r"
+CRASH_LOG="E AndroidRuntime: Process: com.fireframe.home, PID: 21445"; no_crash >/dev/null; r=$?
+eq "a FireFrame crash since then fails" "1" "$r"
+reset; CRASH_SINCE=''; CRASH_LOG=''; no_crash
+eq "with no start time, the whole buffer is read" "tv logcat -d -b crash 2>/dev/null" "$(cat "$T/log")"
 
 [ "$FAILS" -eq 0 ] || { echo "$FAILS device test checks failed"; exit 1; }
 echo "All device test checks passed."
