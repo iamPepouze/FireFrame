@@ -33,7 +33,8 @@ tv() {
   esac
 }
 sleep() { echo "sleep $1" >> "$T/log"; }
-DUMP='<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />'
+ROWS_DUMP='<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />'
+DUMP=$ROWS_DUMP
 # The Night mode page over the Settings page, as a 1920x1080 TV dumps it: each page's title at the title spot.
 PAGES='<hierarchy><node text="11:06" content-desc="" bounds="[140,60][299,140]" />'\
 '<node text="Night mode" content-desc="" bounds="[140,64][407,122]" /><node text="Night mode" content-desc="" bounds="[140,214][333,250]" />'\
@@ -98,7 +99,7 @@ eq "Back home presses Back once per open page" "2" "$(calls "input keyevent KEYC
 eq "with no page left open, Back returned home" "0" "$r"
 DUMP=$PAGES
 eq "a page left open fails Back home and names it" "    page still open: Night mode, Settings${nl}1" "$(back_home 2; echo $?)"
-DUMP='<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />'
+DUMP=$ROWS_DUMP
 
 reset; CRASH_SINCE='11-28 15:38:39.000'; CRASH_LOG=''; no_crash; r=$?
 eq "the crash check reads only what was logged since the run started" \
