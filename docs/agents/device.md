@@ -20,12 +20,15 @@ The maintainer's TV runs releases, signed with the fork's key. This clone's `key
 Unit tests (`./test.sh`) carry most of the testing; a device run checks only what a TV alone can show.
 
 - **Once per pull request that changes the APK** (anything under `app/`, or `test-device.sh` itself): after the
-  last review fix, right before merge. Not before review as well. Docs, CI, script-only and unit-test-only pull
+  last review fix, right before merge, not also before review. Docs, CI, script-only and unit-test-only pull
   requests skip it.
-- **Once on the Release draft**, before pressing Publish (ADR 0003): install the CI-signed draft APK, not a local
-  build. If it fails, delete the draft, merge a fix and tag a higher versionCode; never move a pushed tag.
-- Logic in an Android-only class goes behind a plain-Java seam with unit tests, as `Takeover.java` does. A pull
-  request that adds such a test deletes the device checks it replaces, in the same pull request.
-- What stays on the device: Home lands on FireFrame and never on the Amazon home screen, the Quick menu over
-  Amazon's and its Back, the "Amazon home screen" escape and its Back, memory, crashes, and one "it opens, Back
-  returns home" check per screen.
+- **Once on the Release draft**, before pressing Publish: the CI-signed draft APK, not a local build. Download
+  the draft's APK to `out/fireframe.apk` and run `./fireframe.sh install <tv-ip>` without `./build.sh` (install
+  takes the APK already in `out/`). If the run fails, see ADR 0003, "Consequences".
+- Logic in an Android-only class goes behind a plain-Java seam with unit tests, as `Takeover.java` does.
+- A device check goes in the same pull request as the unit test that replaces it, never before, so coverage
+  never dips.
+- The target, which the device test is still shrinking towards: Home lands on FireFrame and never on the Amazon
+  home screen, the Quick menu over Amazon's and its Back, the "Amazon home screen" escape and its Back, memory,
+  crashes, and one "it opens, Back returns home" check per screen. Checks that read a screen row by row (rows,
+  labels, hints) go once a unit test covers them; don't add new ones.
