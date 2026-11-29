@@ -68,6 +68,9 @@ final class SettingsMenuTests {
                 && all.stream().filter(r -> r.key != null).map(r -> r.key).distinct().count() == Options.all().size());
         check("the four action rows are actions, not Settings", actions == 4 && Arrays.stream(SettingsMenu.Action.values())
                 .allMatch(a -> all.stream().filter(r -> r.action == a).count() == 1));
+        for (SettingsMenu.Row r : all) check("a row has its German text: " + r.title(), L.DE.containsKey(r.title()));
+        check("every page title has its German text", L.DE.containsKey(top.title)
+                && all.stream().filter(r -> r.page != null).allMatch(r -> L.DE.containsKey(r.page.title)));
         check("no fake setting keys remain", Arrays.asList("hidden_apps_open", "update_now", "update_install", "welcome_open")
                 .stream().noneMatch(k -> Options.find(k) != null || all.stream().anyMatch(r -> k.equals(r.key))));
     }
@@ -103,6 +106,11 @@ final class SettingsMenuTests {
                 && SetupGuide.WEATHER.title.equals("Weather")
                 && SetupGuide.WEATHER.values.equals(Arrays.asList("off", "city", "next"))
                 && SetupGuide.WEATHER.labels.equals(Arrays.asList("Off", "Choose a city…", "Next")));
+        SetupGuide.Step welcome = SetupGuide.STEPS.get(0);
+        check("the Setup guide opens on Welcome to FireFrame, offering Set up and Skip", welcome.key == null
+                && welcome.title.equals("Welcome to FireFrame") && welcome.labels.equals(Arrays.asList("Set up", "Skip")));
+        check("the Welcome screen has its German texts", L.DE.containsKey(welcome.title)
+                && welcome.labels.stream().allMatch(L.DE::containsKey));
         check("the Setup guide has its 11 screens", SetupGuide.STEPS.size() == 11);
     }
 

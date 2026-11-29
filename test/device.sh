@@ -29,10 +29,16 @@ tv() {
       fi ;;
     "wm size") printf 'Physical size: 3840x2160\nOverride size: 1920x1080\n' ;;
     "logcat -d -b crash"*) printf '%s' "$CRASH_LOG" ;;
-    *"uiautomator dump"*) echo '<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />' ;;
+    *"uiautomator dump"*) echo "$DUMP" ;;
   esac
 }
 sleep() { echo "sleep $1" >> "$T/log"; }
+DUMP='<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />'
+# The Night mode page over the Settings page, as a 1920x1080 TV dumps it: each page's title at the title spot.
+PAGES='<hierarchy><node text="11:06" content-desc="" bounds="[140,60][299,140]" />'\
+'<node text="Night mode" content-desc="" bounds="[140,64][407,122]" /><node text="Night mode" content-desc="" bounds="[140,214][333,250]" />'\
+'<node text="Settings" content-desc="" bounds="[140,64][331,122]" /><node text="Night mode" content-desc="" bounds="[140,766][340,802]" /></hierarchy>'
+HOME_DUMP='<hierarchy><node text="11:06" content-desc="" bounds="[140,60][299,140]" /><node text="Netflix" content-desc="" bounds="[785,825][885,864]" /></hierarchy>'
 nl='
 '
 
@@ -77,6 +83,22 @@ assert_absent "Move|Verschieben" >/dev/null; r4=$?
 eq "rows on one screen come from one dump" "1" "$(calls "uiautomator dump")"
 eq "text and content-desc rows are found, missing ones are not" "0 0 1 0" "$r1 $r2 $r3 $r4"
 eq "a missing row prints what it looked for" "    not on screen: Night mode|Nachtmodus" "$(assert_seen "Night mode|Nachtmodus")"
+
+SIZE="1920 1080"; DUMP=$PAGES; read_screen
+assert_title "Night mode|Nachtmodus" >/dev/null; r1=$?
+assert_title "Dock and apps|Dock und Apps" >/dev/null; r2=$?
+eq "a page title is read at the title spot, not from a row" "0 1" "$r1 $r2"
+eq "the titles of every open page are read" "Night mode${nl}Settings" "$TITLES"
+eq "a missing title prints what it looked for" "    no page title: Dock and apps|Dock und Apps" "$(assert_title "Dock and apps|Dock und Apps")"
+SIZE="3840 2160"; DUMP='<node text="Settings" content-desc="" bounds="[280,128][662,244]" />'; read_screen
+eq "the title spot scales to the TV's screen size" "Settings" "$TITLES"
+SIZE="1920 1080"
+reset; DUMP=$HOME_DUMP; back_home 2; r=$?
+eq "Back home presses Back once per open page" "2" "$(calls "input keyevent KEYCODE_BACK")"
+eq "with no page left open, Back returned home" "0" "$r"
+DUMP=$PAGES
+eq "a page left open fails Back home and names it" "    page still open: Night mode, Settings${nl}1" "$(back_home 2; echo $?)"
+DUMP='<node text="Dock size" content-desc="" /><node text="Glass" content-desc="Labels" />'
 
 reset; CRASH_SINCE='11-28 15:38:39.000'; CRASH_LOG=''; no_crash; r=$?
 eq "the crash check reads only what was logged since the run started" \

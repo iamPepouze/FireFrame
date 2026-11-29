@@ -19,7 +19,7 @@ set -f # the texts below contain "|" and must never be globbed
 PKG=com.fireframe.home
 XML=/sdcard/ff-test.xml # temp file for uiautomator, removed after each read
 N=0 F=0 SENT=0 FOCUS= # checks run, checks failed, OK/ENTER/taps sent, last focus line
-SCREEN='' SIZE='' # the last screen read (read_screen), the TV's screen size (read on the first tap)
+SCREEN='' TITLES='' SIZE='' # the last screen read and its page titles (read_screen), the TV's screen size (screen_size)
 CRASH_SINCE='' # the TV's clock when the run started, as logcat -T takes it: crashes before it don't count
 
 # True if FireFrame is in front. FOCUS keeps the focus line for messages.
@@ -87,18 +87,23 @@ longpress_ok() {
   tv "input keyevent --longpress KEYCODE_DPAD_CENTER"; sleep 1.5
 }
 
-# Tap at (X, Y) in a 1920x1080 layout, scaled to the TV's real screen size, read on the first tap of the run.
-tap() {
-  guard_select "tap $1 $2"
-  # "Override size" (the size the TV really draws at, 1920x1080 on a 4K screen) comes after "Physical size" and wins.
+# Set dw and dh to the TV's screen size, read once per run. "Override size" (the size the TV really draws at,
+# 1920x1080 on a 4K screen) comes after "Physical size" and wins.
+screen_size() {
   [ -n "$SIZE" ] || SIZE=$(tv "wm size" | sed -n 's/.*size: *\([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
   [ -n "$SIZE" ] || SIZE="1920 1080"
   dw=${SIZE% *}; dh=${SIZE#* }
+}
+
+# Tap at (X, Y) in a 1920x1080 layout, scaled to the TV's real screen size.
+tap() {
+  guard_select "tap $1 $2"
+  screen_size
   tv "input tap $(($1 * dw / 1920)) $(($2 * dh / 1080))"
 }
 
-# Print every text="..." and content-desc="..." on screen, one per line.
-screen_text() {
+# Print the screen as uiautomator dumps it, one <node ...> per line.
+screen_nodes() {
   sleep 1 # let the screen settle before reading it
   xml=""
   # uiautomator waits for the screen to be still: a fade or a wiggle can make a dump fail, so it tries three times.
@@ -107,9 +112,16 @@ screen_text() {
     [ -n "$xml" ] && break
     sleep 1.5
   done
-  printf '%s\n' "$xml" | grep -o -e ' text="[^"]*"' -e ' content-desc="[^"]*"' \
-    | sed -e 's/^ [a-z-]*="//' -e 's/"$//' | grep -v '^$'
+  printf '%s\n' "$xml" | grep -o '<node [^>]*>'
 }
+
+# Print every text="..." and content-desc="..." of the nodes on stdin, one per line.
+node_text() {
+  grep -o -e ' text="[^"]*"' -e ' content-desc="[^"]*"' | sed -e 's/^ [a-z-]*="//' -e 's/"$//' | grep -v '^$'
+}
+
+# Print every text="..." and content-desc="..." on screen, one per line.
+screen_text() { screen_nodes | node_text; }
 
 # True if text $1 contains any of the |-separated alternatives in $2.
 has_any() {
@@ -121,8 +133,15 @@ has_any() {
   return 1
 }
 
-# Read the screen once into SCREEN, for several assert_seen / assert_absent on a screen that doesn't change.
-read_screen() { SCREEN=$(screen_text); }
+# Read the screen once into SCREEN, for several assert_seen / assert_absent on a screen that doesn't change, and
+# the titles of the open settings pages into TITLES: every page draws its title at (140, 64) in a 1920x1080 layout,
+# and nothing else starts there (the clock starts at (140, 60)). The page opened last comes first.
+read_screen() {
+  nodes=$(screen_nodes)
+  SCREEN=$(printf '%s\n' "$nodes" | node_text)
+  screen_size
+  TITLES=$(printf '%s\n' "$nodes" | grep -F "bounds=\"[$((140 * dw / 1920)),$((64 * dh / 1080))]" | node_text)
+}
 
 # PASS if one of the |-separated texts was on screen at the last read_screen.
 assert_seen() {
@@ -134,6 +153,14 @@ assert_seen() {
 
 # PASS if one of the |-separated texts is on screen.
 assert_text() { read_screen; assert_seen "$1"; }
+
+# PASS if one of the |-separated texts was a page title at the last read_screen.
+assert_title() {
+  has_any "$TITLES" "$1" && return 0
+  echo "    no page title: $1"
+  [ "$VERBOSE" = 1 ] && printf '%s\n' "$TITLES" | sed 's/^/      title: /'
+  return 1
+}
 
 # PASS if FireFrame's quick menu, as HomeService prints it in its dump, has one of the |-separated texts.
 # uiautomator can't read it: it is drawn in HomeService's overlay window.
@@ -292,6 +319,46 @@ open_settings() {
   key KEYCODE_DPAD_CENTER
 }
 
+# Open a settings page: the Settings page itself for 0, else the page on row $1 + 1 of it. PASS if its title,
+# one of the |-separated texts $2, is on screen.
+open_page() {
+  open_settings || return 1
+  if [ "$1" -gt 0 ]; then keys KEYCODE_DPAD_DOWN "$1"; key KEYCODE_DPAD_CENTER; fi
+  read_screen
+  assert_title "$2"
+}
+
+# Back $1 times, once per open page. PASS if no settings page is left and FireFrame is in front: its home screen.
+back_home() {
+  keys KEYCODE_BACK "$1"
+  read_screen
+  [ -z "$TITLES" ] || { echo "    page still open: $(printf '%s\n' "$TITLES" | paste -sd, - | sed 's/,/, /g')"; return 1; }
+  assert_front $PKG
+}
+
+# A settings page opens, and Back returns home: "page_round_trip ROW TITLES BACKS", as open_page and back_home take them.
+page_round_trip() { open_page "$1" "$2" && back_home "$3"; }
+
+# The Settings page opens and Back returns home. On the way, remember how Quick menu (Beta) is set, the 11th row:
+# section 6 turns it on for its checks and puts it back. It is Off by default.
+settings_round_trip() {
+  open_page 0 "Settings|Einstellungen" || return 1
+  keys KEYCODE_DPAD_DOWN 10 # no OK on these rows: Language would switch the language
+  read_screen
+  HUD_WAS=$(printf '%s\n' "$SCREEN" | grep -A1 -E '^(Quick menu|Schnellmenü)' | sed -n 2p)
+  back_home 1
+}
+
+# The Setup guide opens with the intent that fireframe.sh setup uses, and Back closes it. Only Back is pressed, so
+# nothing is chosen.
+guide_round_trip() {
+  tv am start -n $PKG/.MainActivity --es welcome run >/dev/null 2>&1; sleep 3
+  assert_text "Welcome to FireFrame|Willkommen bei FireFrame" || return 1
+  key KEYCODE_BACK
+  assert_no_text "Welcome to FireFrame|Willkommen bei FireFrame" || return 1
+  assert_front $PKG
+}
+
 # test/device.sh sources this file for its functions only.
 [ "${TEST_DEVICE_LIB:-}" = 1 ] && return 0
 
@@ -317,51 +384,13 @@ check "Home never shows Amazon's home screen" no_amazon_home
 check "Home opens FireFrame" assert_front $PKG
 ensure_front
 
-# 3. Settings: the first rows are on the first screen. Nine DPAD_DOWN reach the rows below it.
-check "settings page opens" open_settings
-read_screen
-for row in "Language|Sprache" "Clock|Uhr" "Clock size|Uhrgröße" "Date|Datum" "Weather|Wetter" \
-           "Background|Hintergrund" "Night mode|Nachtmodus" "Dock and apps|Dock und Apps"; do
-  check "settings row: ${row%%|*}" assert_seen "$row"
-done
-# No OK on these rows: Language would switch the language.
-keys KEYCODE_DPAD_DOWN 10
-read_screen
-for row in "Quick menu|Schnellmenü" "Block Amazon home screen|Amazon-Startbildschirm sperren"; do
-  check "settings row: ${row%%|*}" assert_seen "$row"
-done
-# Quick menu (Beta) is Off by default: remember how it is set, section 6 turns it on for its checks and puts it back.
-HUD_WAS=$(printf '%s\n' "$SCREEN" | grep -A1 -E '^(Quick menu|Schnellmenü)' | sed -n 2p)
-key KEYCODE_DPAD_DOWN
-check "settings row: Setup guide" assert_text "Setup guide|Einrichtungsassistent"
-home
-check "back on home after settings" assert_front $PKG
+# 3. Settings pages: each opens, and Back returns home. Their rows are checked by the unit tests
+#    (SettingsMenuTests). Night mode is the 7th row of the Settings page, Dock and apps the 8th.
+check "settings page opens, Back returns home" settings_round_trip || home
 ensure_front
-
-# 4. Sub pages. Night mode is the 7th row, Dock and apps the 8th. Each opens from the top of the settings page.
-check "settings page opens (night mode)" open_settings
-keys KEYCODE_DPAD_DOWN 6
-key KEYCODE_DPAD_CENTER
-read_screen
-for row in "Night mode|Nachtmodus" "Night strength|Nachtmodus-Stärke" "Night from|Nacht ab" "Night until|Nacht bis"; do
-  check "night mode page: ${row%%|*}" assert_seen "$row"
-done
-key KEYCODE_BACK; key KEYCODE_BACK
-home
-check "back on home after night mode" assert_front $PKG
+check "night mode page opens, Back returns home" page_round_trip 6 "Night mode|Nachtmodus" 2 || home
 ensure_front
-
-check "settings page opens (dock and apps)" open_settings
-keys KEYCODE_DPAD_DOWN 7
-key KEYCODE_DPAD_CENTER
-read_screen
-for row in "Dock size|Dock-Größe" "Dynamic dock|Dynamisches Dock" "Labels|Beschriftung" \
-           "App names in the drawer|App-Namen in der Übersicht" "Glass|Glas" "Recently used apps|Zuletzt genutzte Apps"; do
-  check "dock and apps page: ${row%%|*}" assert_seen "$row"
-done
-key KEYCODE_BACK; key KEYCODE_BACK
-home
-check "back on home after dock and apps" assert_front $PKG
+check "dock and apps page opens, Back returns home" page_round_trip 7 "Dock and apps|Dock und Apps" 2 || home
 ensure_front
 
 # 5. The grid button opens the app drawer. Back closes it.
@@ -403,15 +432,9 @@ check "move hint gone (Move)" assert_absent "Move"
 check "back on FireFrame after move mode" assert_front $PKG
 ensure_front
 
-# 7b. The setup guide opens with the intent that fireframe.sh setup uses; only Back is pressed, so nothing is chosen.
+# 7b. The setup guide opens, and Back closes it. Its screens are checked by the unit tests (SettingsMenuTests).
 home
-tv am start -n $PKG/.MainActivity --es welcome run >/dev/null 2>&1; sleep 3
-read_screen
-check "setup guide: first screen" assert_seen "Welcome to FireFrame|Willkommen bei FireFrame"
-check "setup guide: choices" assert_seen "Set up|Einrichten"
-key KEYCODE_BACK
-check "setup guide closes with Back" assert_no_text "Welcome to FireFrame|Willkommen bei FireFrame"
-check "back on FireFrame after the guide" assert_front $PKG
+check "setup guide opens, Back closes it" guide_round_trip
 ensure_front
 
 # 7c. "Amazon home screen" (the gear menu's third entry) leaves FireFrame for Amazon's HomeActivity. Back there
