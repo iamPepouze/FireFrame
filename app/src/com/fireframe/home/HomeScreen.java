@@ -109,6 +109,7 @@ public class HomeScreen extends FrameLayout {
     final List<ViewGroup> layers = new ArrayList<>();
 
     SharedPreferences prefs;
+    Options options; // the user's Settings, on the same storage as prefs
     PackageManager pm;
     int screenW, screenH;
     float s;
@@ -173,6 +174,7 @@ public class HomeScreen extends FrameLayout {
         ctx = c;
         this.host = host;
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
+        options = new Options(PrefsStore.of(ctx));
         L.lang = prefs.getString("lang", "auto");
         pm = ctx.getPackageManager();
         dock = FireFrameApp.dock(ctx);
@@ -297,7 +299,7 @@ public class HomeScreen extends FrameLayout {
     // fireframe.sh wallpaper starts the app with --es wallpaper custom (or a bundled name), and
     // --es from <photo in /data/local/tmp>: since Android 11 adb can't write into the app's folder.
     // More extras, for fireframe.sh: --es fromdir <folder of photos in /data/local/tmp> for the slideshow,
-    // --es slide <minutes>, --es weather_city <city or off>, and --es welcome run for the setup guide, and --es set key=value,key=value for any setting with a list of values.
+    // --es slide <minutes> (the same as --es set slide=<minutes>), --es weather_city <city or off>, and --es welcome run for the setup guide, and --es set key=value,key=value for any setting with a list of values.
     void applyExtras(Intent intent) {
         String w = intent == null ? null : intent.getStringExtra("wallpaper");
         String from = intent == null ? null : intent.getStringExtra("from");
@@ -309,16 +311,8 @@ public class HomeScreen extends FrameLayout {
             post(() -> { if (layers.isEmpty() && move.moving == null) openDrawer(dockRow.getChildCount() > 0 ? dockRow.getChildAt(0) : base); });
         }
         String set = intent == null ? null : intent.getStringExtra("set"); // "night=manual,dock_size=compact"
-        if (set != null) {
-            for (String kv : set.split(",")) {
-                String[] p = kv.split("=", 2);
-                SettingsPages.Setting st = SettingsPages.find(p[0]);
-                if (p.length == 2 && st != null && st.values != null && Arrays.asList(st.values).contains(p[1])) settings.set(st, p[1]);
-            }
-        }
-        if (slide != null && Arrays.asList(SettingsPages.SLIDE_VALUES).contains(slide)) {
-            prefs.edit().putString("slide", slide).putLong("slide_at", System.currentTimeMillis()).apply();
-        }
+        if (set != null) changed(options.apply(set));
+        if (slide != null) changed(options.applySlide(slide)); // the same as set slide=N
         if (city != null) settings.setCity(city.trim(), null);
         if (fromDir != null && wall.copyPhotos(new File(fromDir)) && w == null) {
             List<String> c = wall.choices();
@@ -335,6 +329,31 @@ public class HomeScreen extends FrameLayout {
         if (w == null || !wall.choices().contains(w)) return;
         if (Wallpapers.CUSTOM.equals(w)) { Wallpapers.cachedKey = null; Wallpapers.photoVersion++; } // a new photo under the same name
         prefs.edit().putString("wallpaper", w).apply();
+    }
+
+    // Does what a change of Settings affects, each kind once, in this order. Options says which kinds a
+    // Setting affects; this is the one place that knows what each kind does.
+    void changed(Set<Options.Effect> e) {
+        if (e.isEmpty()) return;
+        if (e.contains(Options.Effect.LANGUAGE)) L.lang = options.get(Options.LANG);
+        if (e.contains(Options.Effect.SLIDESHOW)) prefs.edit().putLong("slide_at", System.currentTimeMillis()).apply();
+        if (e.contains(Options.Effect.WEATHER)) prefs.edit().putLong("weather_at", 0).apply(); // fetch again now
+        if (e.contains(Options.Effect.GLASS)) look.applyGlass();
+        // How the Dock is drawn: folder names and labels in the new language, the tiles' size and the dock's width.
+        // The other copy rebuilds its Dock too, the next time it is shown.
+        if (e.contains(Options.Effect.DOCK)) {
+            dock.displayChanged();
+            buildDock();
+        }
+        if (e.contains(Options.Effect.CLOCK)) look.applyClockSize();
+        if (e.contains(Options.Effect.NIGHT)) {
+            prefs.edit().remove("night_ov").apply(); // a change of the setting overrides the moon button
+            look.applyNight();
+            // The overlay's copy drives the veil over other apps; without this it would only hear of the change on its next minute.
+            if (HomeService.running != null && HomeService.running.overlay != null) HomeService.running.overlay.look.applyNight();
+        }
+        if (e.contains(Options.Effect.WALLPAPER)) wall.newSource();
+        if (e.contains(Options.Effect.SCREEN)) tick.run();
     }
 
     // Called whenever this screen comes to the front: catch up on changes made by the other copy
