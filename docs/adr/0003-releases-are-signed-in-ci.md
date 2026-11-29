@@ -18,3 +18,4 @@ The job also fails unless the signed APK's certificate matches the fork's known 
 
 - If the GitHub account is compromised, the key is compromised: the account needs 2FA.
 - Rotating the key means an uninstall on every TV (see ADR 0002), so a suspected leak is costly, not routine.
+- A draft that fails on the TV is never published: delete it, merge a fix and push a new tag with a higher versionCode. A pushed tag is never moved, deleted or pushed again.
