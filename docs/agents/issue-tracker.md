@@ -15,7 +15,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Merging
 
-PRs are squash-merged (the only method allowed), and GitHub deletes the branch after the merge. The commits of a merged branch are therefore never ancestors of `main`: to know whether a PR landed, ask `gh pr view --repo iamPepouze/FireFrame <n> --json state`, not git. `main` only takes PRs whose `check` job passed while up to date with `main`.
+PRs are squash-merged (the only method allowed, upstream syncs excepted: see below), and GitHub deletes the branch after the merge. The commits of a squashed branch are therefore never ancestors of `main`: to know whether a PR landed, ask `gh pr view --repo iamPepouze/FireFrame <n> --json state`, not git. `main` only takes PRs whose `check` job passed while up to date with `main`.
 
 ### Upstream syncs: the one exception
 
@@ -25,7 +25,7 @@ A PR that brings in upstream (`dyascj/FireFrame`) is merged with a merge commit,
 2. **Merge.** `gh pr merge --repo iamPepouze/FireFrame <n> --merge`. The sync PR is checked like any other first: green `check`, up to date with `main`.
 3. **Turn off.** Untick "Allow merge commits" and take "Merge" out of the ruleset again, right after the merge, so squash is once more the only method.
 
-Nothing else changes: every other PR is still squash-merged. For a sync PR, git does show upstream's commits as ancestors of `main`.
+Nothing else changes: every other PR is still squash-merged.
 
 ## Pull requests as a triage surface
 
