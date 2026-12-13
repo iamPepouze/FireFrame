@@ -174,7 +174,7 @@ public class HomeScreen extends FrameLayout {
         ctx = c;
         this.host = host;
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
-        options = new Options(PrefsStore.of(ctx));
+        options = PrefsStore.options(ctx);
         L.lang = options.get(Options.LANG);
         pm = ctx.getPackageManager();
         dock = FireFrameApp.dock(ctx);

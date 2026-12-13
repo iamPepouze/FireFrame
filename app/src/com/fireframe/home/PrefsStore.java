@@ -18,6 +18,11 @@ final class PrefsStore implements Store {
         return new PrefsStore(c, false);
     }
 
+    // The user's Settings, on this storage.
+    static Options options(Context c) {
+        return new Options(of(c));
+    }
+
     // For the crash handler: each write reaches storage before it returns, as the process is about to exit.
     static PrefsStore sync(Context c) {
         return new PrefsStore(c, true);

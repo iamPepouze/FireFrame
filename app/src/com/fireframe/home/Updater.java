@@ -42,7 +42,7 @@ public class Updater extends BroadcastReceiver {
     // At most once a day, in the background, unless the setting is off. Runs found on the main thread if there's a newer release.
     static void check(final Context c, final Runnable found) {
         final SharedPreferences prefs = prefs(c);
-        if ("off".equals(new Options(PrefsStore.of(c)).get(Options.UPDATE_CHECK))) return;
+        if ("off".equals(PrefsStore.options(c).get(Options.UPDATE_CHECK))) return;
         long now = System.currentTimeMillis();
         if (now - prefs.getLong("update_checked", 0) < DAY) return;
         prefs.edit().putLong("update_checked", now).apply();

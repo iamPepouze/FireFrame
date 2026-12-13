@@ -104,7 +104,7 @@ public class HomeService extends AccessibilityService {
 
     // The Quick menu is a Beta Setting: off unless chosen.
     private boolean quickMenuOn() {
-        return "on".equals(new Options(PrefsStore.of(this)).get(Options.QUICK_MENU));
+        return "on".equals(PrefsStore.options(this).get(Options.QUICK_MENU));
     }
 
     @Override
