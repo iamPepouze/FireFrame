@@ -101,6 +101,63 @@ DUMP=$PAGES
 eq "a page left open fails Back home and names it" "    page still open: Night mode, Settings${nl}1" "$(back_home 2; echo $?)"
 DUMP=$ROWS_DUMP
 
+GEAR='<hierarchy><node text="FireFrame settings" content-desc="" bounds="[1500,150][1880,200]" /></hierarchy>'
+reset; DUMP=$GEAR; tap_open 1742 94 "FireFrame settings|FireFrame-Einstellungen"; r=$?
+eq "a menu that opens on the first tap: one tap, one screen read" "0 1 1" \
+  "$r $(calls "input tap") $(calls "uiautomator dump")"
+assert_seen "FireFrame settings" >/dev/null; r=$?
+eq "and the caller checks it on that read" "0 1" "$r $(calls "uiautomator dump")"
+reset; DUMP=$HOME_DUMP; tap_open 1742 94 "FireFrame settings|FireFrame-Einstellungen"; r=$?
+eq "a menu that doesn't open: two taps, one read after each, and it fails" "1 2 2" \
+  "$r $(calls "input tap") $(calls "uiautomator dump")"
+reset; DUMP=$GEAR; open_settings
+eq "the gear menu is read once per open, then OK" "1 1" \
+  "$(calls "uiautomator dump") $(calls "input keyevent KEYCODE_DPAD_CENTER")"
+reset; DUMP=$HOME_DUMP; open_settings >/dev/null; r=$?
+eq "with no gear menu, no OK" "1 0" "$r $(calls "input keyevent KEYCODE_DPAD_CENTER")"
+
+downs() { grep -o KEYCODE_DPAD_DOWN "$T/log" | wc -l | tr -d ' '; }
+ups() { grep -o KEYCODE_DPAD_UP "$T/log" | wc -l | tr -d ' '; }
+reset; ROW=0; focus_row 6; focus_row 7; focus_row 3; focus_row 3
+eq "a Settings row is reached from the row in focus" "7 4 3" "$(downs) $(ups) $ROW"
+
+# The Settings page alone, as Back from a sub page leaves it.
+SETTINGS='<hierarchy><node text="11:06" content-desc="" bounds="[140,60][299,140]" />'\
+'<node text="Settings" content-desc="" bounds="[140,64][331,122]" /><node text="Night mode" content-desc="" bounds="[140,766][340,802]" /></hierarchy>'
+reset; DUMP=$SETTINGS; back_to_settings; r=$?
+eq "Back from a sub page presses Back once and lands on the Settings page" "1 0" \
+  "$(calls "input keyevent KEYCODE_BACK") $r"
+DUMP=$PAGES
+eq "a sub page left open fails it and names the pages" "    pages open: Night mode, Settings${nl}1" \
+  "$(back_to_settings; echo $?)"
+DUMP=$HOME_DUMP
+eq "landing home fails it" "    no page title: Settings|Einstellungen${nl}1" "$(back_to_settings; echo $?)"
+
+reset; DUMP=$PAGES; ON_SETTINGS=1; ROW=0; sub_page_round_trip 6 "Night mode|Nachtmodus" >/dev/null
+eq "a sub page opens from its row on the Settings page" "6 1 6" \
+  "$(downs) $(calls "input keyevent KEYCODE_DPAD_CENTER") $ROW"
+reset; ON_SETTINGS=0
+eq "with the Settings page not open, a sub page check fails at once" "    Settings page not open${nl}1" \
+  "$(sub_page_round_trip 6 "Night mode|Nachtmodus"; echo $?)"
+dock_round_trip >/dev/null; r=$?
+settings_back_home >/dev/null; r2=$?
+eq "and so do the others, with no key sent" "1 1 0" "$r $r2 $(calls "input keyevent")"
+
+reset; N=0; F=0; ON_SETTINGS=1; ROW=6; DUMP="$GEAR$SETTINGS"
+eq "a failed sub page check is counted" "FAIL  night mode" "$(settings_check "night mode" false | head -1)"
+reset; settings_check "night mode" false >/dev/null
+eq "then Home, and the Settings page opens again from its first row" "1 1 1 0" \
+  "$F $(calls "input keyevent KEYCODE_HOME") $ON_SETTINGS $ROW"
+reset; DUMP=$HOME_DUMP; settings_check "night mode" false >/dev/null
+eq "a Settings page that doesn't open again is not open" "0" "$ON_SETTINGS"
+N=0; F=0
+
+reset; DUMP='<node text="Quick menu" /><node text="Off" />'"$HOME_DUMP"; ON_SETTINGS=1; ROW=7; HUD_WAS=
+settings_back_home; r=$?
+eq "Quick menu's value is read on row 11, then one Back returns home" "Off 3 1 0 0" \
+  "$HUD_WAS $(downs) $(calls "input keyevent KEYCODE_BACK") $r $ON_SETTINGS"
+DUMP=$ROWS_DUMP
+
 SIZE="1920 1080"; DUMP='<node text="Dynamic dock" /><node text="Off" /><node text="Nach unten öffnet alle Apps" /><node text="An" />'\
 '<node text="Labels" /><node text="Always" />'; read_screen
 eq "a row's value is the text after its title, in either language" "An" "$(row_value "Down opens all apps|Nach unten öffnet alle Apps")"

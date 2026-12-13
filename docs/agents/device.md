@@ -18,7 +18,7 @@ The maintainer's TV runs releases, signed with the fork's key. This clone's `key
 ## When to run test-device.sh
 
 Unit tests (`./test.sh`) carry most of the testing; a device run checks only what a TV alone can show.
-A run takes about 3 m 45 s (25 checks, measured on 2026-11-29); a pull request that cuts device checks measures
+A run takes about 3 m 7 s (26 checks, measured on 2026-12-13); a pull request that cuts device checks measures
 again and updates this line.
 
 - **Once per pull request that changes the APK** (anything under `app/`, or `test-device.sh` itself): after the
