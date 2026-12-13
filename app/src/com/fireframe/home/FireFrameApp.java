@@ -18,7 +18,7 @@ public class FireFrameApp extends Application {
             final Context app = c.getApplicationContext();
             takeover = new Takeover(app.getPackageName(), SystemClock::elapsedRealtime, new Takeover.Device() {
                 @Override public boolean amazonBlockOff() {
-                    return "off".equals(Updater.prefs(app).getString("amazon_block", "on"));
+                    return "off".equals(new Options(PrefsStore.of(app)).get(Options.AMAZON_BLOCK));
                 }
 
                 @Override public boolean crashGuardOn() {

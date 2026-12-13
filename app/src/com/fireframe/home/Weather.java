@@ -37,8 +37,8 @@ final class Weather {
     }
 
     // Fetches the weather in the background if it's due. Runs changed on the main thread when it has new data.
-    static synchronized void refresh(final SharedPreferences p, final Runnable changed) {
-        if (!"on".equals(p.getString("weather", "off")) || running) return;
+    static synchronized void refresh(final SharedPreferences p, Options options, final Runnable changed) {
+        if (!"on".equals(options.get(Options.WEATHER)) || running) return;
         final String lat = p.getString("weather_lat", null), lon = p.getString("weather_lon", null);
         if (lat == null || lon == null) return;
         long now = System.currentTimeMillis();
@@ -62,11 +62,11 @@ final class Weather {
     }
 
     // "Cloudy  12°C", or "" when weather is off, has no city yet or is too old to trust.
-    static String line(SharedPreferences p) {
-        if (!"on".equals(p.getString("weather", "off"))) return "";
+    static String line(SharedPreferences p, Options options) {
+        if (!"on".equals(options.get(Options.WEATHER))) return "";
         long at = p.getLong("weather_at", 0);
         if (at == 0 || System.currentTimeMillis() - at > STALE) return "";
-        String unit = p.getString("temp", "auto");
+        String unit = options.get(Options.TEMP);
         boolean f = "f".equals(unit) || ("auto".equals(unit) && "US".equals(Locale.getDefault().getCountry()));
         double c = p.getFloat("weather_temp", 0);
         String temp = Math.round(f ? Wmo.toFahrenheit(c) : c) + (f ? "°F" : "°C");

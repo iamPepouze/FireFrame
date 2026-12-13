@@ -53,8 +53,7 @@ final class Wallpapers {
     // Slideshow: every N minutes the wallpaper moves on. Both copies of the screen (the app and the overlay)
     // run this, so the time of the last change is shared and whichever ticks first does it.
     void maybeSlide() {
-        int minutes;
-        try { minutes = Integer.parseInt(s.prefs.getString("slide", "0")); } catch (NumberFormatException e) { return; }
+        int minutes = Integer.parseInt(s.options.get(Options.SLIDE));
         if (minutes <= 0) return;
         long now = System.currentTimeMillis();
         if (now - s.prefs.getLong("slide_at", 0) >= minutes * 60000L - 5000) {
@@ -105,7 +104,7 @@ final class Wallpapers {
 
     // The wallpapers to pick from, by the source chosen in the settings.
     List<String> choices() {
-        String src = s.prefs.getString("bg_source", "all");
+        String src = s.options.get(Options.BG_SOURCE);
         List<String> c = new ArrayList<>();
         if (src.equals("all") || src.equals("photos")) {
             File f = customWallpaper();
@@ -137,7 +136,7 @@ final class Wallpapers {
     }
 
     void fetchDaily() {
-        String src = s.prefs.getString("bg_source", "all");
+        String src = s.options.get(Options.BG_SOURCE);
         if (!src.equals("wiki") && !src.equals("nasa")) return;
         Daily.refresh(s.ctx, s.prefs, src, () -> {
             cachedKey = null;

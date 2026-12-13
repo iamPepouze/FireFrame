@@ -4,7 +4,6 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import java.util.Arrays;
 import java.util.Calendar;
 
 // The look of the home screen: night mode, the glass tint, the clock size and the date line.
@@ -21,12 +20,13 @@ final class Look {
 
     // ---- Night mode ----
 
-    boolean labelsOnFocus() { return "focus".equals(s.prefs.getString("labels", "always")); }
-    boolean labelsNever() { return "never".equals(s.prefs.getString("labels", "always")); }
+    boolean labelsOnFocus() { return "focus".equals(s.options.get(Options.LABELS)); }
+    boolean labelsNever() { return "never".equals(s.options.get(Options.LABELS)); }
 
     // The clock's size, and the date and weather line under it, which moves with it.
     void applyClockSize() {
-        int size = "small".equals(s.prefs.getString("clock_size", "normal")) ? 54 : "large".equals(s.prefs.getString("clock_size", "normal")) ? 84 : 66;
+        String clock = s.options.get(Options.CLOCK_SIZE);
+        int size = "small".equals(clock) ? 54 : "large".equals(clock) ? 84 : 66;
         if (clockSize == size) return;
         clockSize = size;
         s.clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.px(size));
@@ -34,18 +34,14 @@ final class Look {
     }
 
     boolean inNightWindow() {
-        int from = parseInt(s.prefs.getString("night_from", "22"), 22), until = parseInt(s.prefs.getString("night_until", "6"), 6);
+        int from = Integer.parseInt(s.options.get(Options.NIGHT_FROM)), until = Integer.parseInt(s.options.get(Options.NIGHT_UNTIL));
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         return NightMath.inWindow(h, from, until);
     }
 
-    static int parseInt(String v, int def) {
-        try { return Integer.parseInt(v); } catch (NumberFormatException e) { return def; }
-    }
-
     // On the schedule, or switched by hand with the moon button.
     boolean nightActive() {
-        String mode = s.prefs.getString("night", "off");
+        String mode = s.options.get(Options.NIGHT);
         if (mode.equals("off")) return false;
         if (mode.equals("manual")) return s.prefs.getBoolean("night_on", false);
         boolean in = inNightWindow();
@@ -59,7 +55,7 @@ final class Look {
 
     void toggleNight() {
         boolean target = !nightActive();
-        if ("manual".equals(s.prefs.getString("night", "off"))) s.prefs.edit().putBoolean("night_on", target).apply();
+        if ("manual".equals(s.options.get(Options.NIGHT))) s.prefs.edit().putBoolean("night_on", target).apply();
         else s.prefs.edit().putString("night_ov", (target ? "on" : "off") + (inNightWindow() ? "1" : "0")).apply();
         applyNight();
         s.showCaption(L.t(target ? "Night mode on" : "Night mode off"));
@@ -68,13 +64,12 @@ final class Look {
     // The night veil's alpha for the chosen strength, or 0 when night mode is not on.
     float nightAlpha() {
         if (!nightActive()) return 0f;
-        int i = Options.find(Options.NIGHT_STRENGTH).values.indexOf(s.prefs.getString("night_strength", "medium"));
-        return NIGHT_ALPHAS[Math.max(i, 0)];
+        return NIGHT_ALPHAS[Options.find(Options.NIGHT_STRENGTH).values.indexOf(s.options.get(Options.NIGHT_STRENGTH))];
     }
 
     // Shows or hides the moon button and fades the night veil in or out.
     void applyNight() {
-        boolean enabled = !"off".equals(s.prefs.getString("night", "off"));
+        boolean enabled = !"off".equals(s.options.get(Options.NIGHT));
         int vis = enabled ? View.VISIBLE : View.GONE;
         if (s.moonBtn.getVisibility() != vis) {
             s.moonBtn.setVisibility(vis);
@@ -84,7 +79,7 @@ final class Look {
         float target = nightAlpha();
         // "Also in other apps": one window above everything dims all of it, so this screen's own veil steps aside.
         // Only the overlay copy drives that window, since the activity copy sits under it.
-        boolean all = "on".equals(s.prefs.getString("night_all", "off"));
+        boolean all = "on".equals(s.options.get(Options.NIGHT_ALL));
         s.host.setNightVeil(all ? target : 0f);
         if (all) target = 0f;
         if (target == nightShown) return;
@@ -95,23 +90,21 @@ final class Look {
     }
 
     void applyGlass() {
-        int i = Arrays.asList("light", "normal", "dark").indexOf(s.prefs.getString("glass", "normal"));
-        s.glass.setTint(GLASS_TINTS[Math.max(i, 0)]);
+        s.glass.setTint(glassTint());
     }
 
     int glassTint() {
-        int i = Arrays.asList("light", "normal", "dark").indexOf(s.prefs.getString("glass", "normal"));
-        return GLASS_TINTS[Math.max(i, 0)];
+        return GLASS_TINTS[Options.find(Options.GLASS).values.indexOf(s.options.get(Options.GLASS))];
     }
 
     // The date and the weather under the clock, whichever of them are turned on.
     void updateDateLine() {
         StringBuilder sb = new StringBuilder();
-        if ("on".equals(s.prefs.getString("date", "off"))) {
+        if ("on".equals(s.options.get(Options.DATE))) {
             String pattern = android.text.format.DateFormat.getBestDateTimePattern(L.locale(), "EEEdMMM");
             sb.append(new java.text.SimpleDateFormat(pattern, L.locale()).format(new java.util.Date()));
         }
-        String weather = Weather.line(s.prefs);
+        String weather = Weather.line(s.prefs, s.options);
         if (!weather.isEmpty()) {
             if (sb.length() > 0) sb.append("  ·  ");
             sb.append(weather);
