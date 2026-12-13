@@ -34,6 +34,10 @@ _Avoid_: Removed app, disabled app
 Taking an app off the Dock for good. Unlike a Hidden app, it stays in the app drawer and keeps no place.
 _Avoid_: Hide (a different action), delete
 
+**App drawer**:
+The full list of installed apps, Hidden apps left out. It opens from the grid button.
+_Avoid_: All apps, app list, launcher grid
+
 **Move mode**:
 The state, started by holding OK on a Dock entry, in which that entry is picked up and moved or merged into a Folder.
 _Avoid_: Edit mode, drag
