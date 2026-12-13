@@ -101,6 +101,12 @@ DUMP=$PAGES
 eq "a page left open fails Back home and names it" "    page still open: Night mode, Settings${nl}1" "$(back_home 2; echo $?)"
 DUMP=$ROWS_DUMP
 
+SIZE="1920 1080"; DUMP='<node text="Dynamic dock" /><node text="Off" /><node text="Nach unten öffnet alle Apps" /><node text="An" />'\
+'<node text="Labels" /><node text="Always" />'; read_screen
+eq "a row's value is the text after its title, in either language" "An" "$(row_value "Down opens all apps|Nach unten öffnet alle Apps")"
+eq "a row not on screen has no value" "" "$(row_value "Quick menu|Schnellmenü")"
+DUMP=$ROWS_DUMP
+
 reset; CRASH_SINCE='11-28 15:38:39.000'; CRASH_LOG=''; no_crash; r=$?
 eq "the crash check reads only what was logged since the run started" \
   "tv logcat -d -b crash -T '11-28 15:38:39.000' 2>/dev/null" "$(cat "$T/log")"

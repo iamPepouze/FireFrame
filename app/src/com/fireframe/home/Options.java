@@ -18,7 +18,7 @@ final class Options {
     // What a change of a Setting affects, for the home screen to act on once per kind.
     enum Effect {
         LANGUAGE,  // the language of FireFrame's texts
-        DOCK,      // how the Dock is drawn: tile size, width, labels, Folder names
+        DOCK,      // how the Dock is drawn: tile size, width, style, icons, labels, Folder names
         NIGHT,     // Night mode: the moon override ends and the veil is redrawn, also on the Overlay
         WEATHER,   // the Weather line: fetched again now
         WALLPAPER, // the wallpaper source
@@ -33,7 +33,8 @@ final class Options {
     static final String BG_SOURCE = "bg_source", SLIDE = "slide";
     static final String NIGHT = "night", NIGHT_STRENGTH = "night_strength", NIGHT_ALL = "night_all",
             NIGHT_FROM = "night_from", NIGHT_UNTIL = "night_until";
-    static final String DOCK_SIZE = "dock_size", DOCK_FIT = "dock_fit", LABELS = "labels",
+    static final String DOCK_SIZE = "dock_size", DOCK_FIT = "dock_fit", DOCK_STYLE = "dock_style", ICONS = "icons",
+            DOWN_APPS = "down_apps", LABELS = "labels",
             DRAWER_LABELS = "drawer_labels", GLASS = "glass", RECENT = "recent";
     static final String UPDATE_CHECK = "update_check", AMAZON_BLOCK = "amazon_block", QUICK_MENU = "hud"; // the Quick menu
 
@@ -101,6 +102,9 @@ final class Options {
         add(NIGHT_UNTIL, "Night until", "6", choices("5", "5:00", "6", "6:00", "7", "7:00", "8", "8:00"), Effect.NIGHT);
         add(DOCK_SIZE, "Dock size", "normal", choices("normal", "Normal", "compact", "Compact"), Effect.DOCK);
         add(DOCK_FIT, "Dynamic dock", "off", OFF_ON, Effect.DOCK);
+        add(DOCK_STYLE, "Dock style", "glass", choices("glass", "Glass bar", "tiles", "Separate tiles"), Effect.DOCK);
+        add(ICONS, "App icons", "white", choices("white", "White", "color", "In colour"), Effect.DOCK);
+        add(DOWN_APPS, "Down opens all apps", "off", OFF_ON); // read on each Down press: nothing to redraw
         add(LABELS, "Labels", "always", choices("always", "Always", "focus", "Only when selected", "never", "Never"), Effect.DOCK);
         add(DRAWER_LABELS, "App names in the drawer", "on", ON_OFF);
         add(GLASS, "Glass", "normal", choices("light", "Light", "normal", "Normal", "dark", "Dark"));

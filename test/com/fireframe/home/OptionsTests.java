@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -103,7 +105,7 @@ final class OptionsTests {
     }
 
     static void effects() {
-        for (String k : new String[] {"lang", "labels", "dock_size", "dock_fit"}) check(k + " affects the Dock", effects(k).contains(Options.Effect.DOCK));
+        for (String k : new String[] {"lang", "labels", "dock_size", "dock_fit", "dock_style", "icons"}) check(k + " affects the Dock", effects(k).contains(Options.Effect.DOCK));
         int nights = 0;
         for (Options.Option opt : Options.all()) {
             if (!opt.key.startsWith("night")) continue;
@@ -121,13 +123,26 @@ final class OptionsTests {
                 .allMatch(opt -> opt.effects.containsAll(EnumSet.of(Options.Effect.GLASS, Options.Effect.SCREEN))));
         check("a Setting with no special effect has only those",
                 effects("recent").equals(EnumSet.of(Options.Effect.GLASS, Options.Effect.SCREEN)));
+        check("down_apps only changes what Down does, nothing is redrawn for it",
+                effects("down_apps").equals(EnumSet.of(Options.Effect.GLASS, Options.Effect.SCREEN)));
     }
 
     static Set<Options.Effect> effects(String key) { return Options.find(key).effects; }
 
+    // The Setting's default, then its values and labels in order: value, label, value, label.
+    static boolean values(String key, String def, String... valuesAndLabels) {
+        Options.Option o = Options.find(key);
+        List<String> v = new ArrayList<>(), l = new ArrayList<>();
+        for (int i = 0; i < valuesAndLabels.length; i += 2) {
+            v.add(valuesAndLabels[i]);
+            l.add(valuesAndLabels[i + 1]);
+        }
+        return o != null && o.def.equals(def) && o.values.equals(v) && o.labels.equals(l);
+    }
+
     static void listing() {
         check("every Setting is listed once",
-                Options.all().stream().map(o -> o.key).distinct().count() == Options.all().size() && Options.all().size() == 23);
+                Options.all().stream().map(o -> o.key).distinct().count() == Options.all().size() && Options.all().size() == 26);
         check("internal state is not a Setting", Arrays.asList("night_ov", "slide_at", "weather_at", "weather_lat", "weather_lon",
                 "welcome", "dock", "hidden_apps", "wallpaper").stream().noneMatch(k -> Options.find(k) != null));
         check("find of an unknown key is null", Options.find("nope") == null);
@@ -139,6 +154,12 @@ final class OptionsTests {
         Options.Option labels = Options.find(Options.LABELS);
         check("a Setting lists its values and labels in order", labels.values.equals(Arrays.asList("always", "focus", "never"))
                 && labels.labels.equals(Arrays.asList("Always", "Only when selected", "Never")));
+        // Upstream's keys and values (FireFrame 1.3.0), so the adb set list and later syncs match.
+        check("Dock style is glass or tiles, glass by default", values(Options.DOCK_STYLE, "glass", "glass", "Glass bar", "tiles", "Separate tiles"));
+        check("App icons is white or color, white by default", values(Options.ICONS, "white", "white", "White", "color", "In colour"));
+        check("Down opens all apps is off or on, off by default", values(Options.DOWN_APPS, "off", "off", "Off", "on", "On"));
+        check("the three keep upstream's keys", Options.DOCK_STYLE.equals("dock_style") && Options.ICONS.equals("icons")
+                && Options.DOWN_APPS.equals("down_apps"));
         check("label gives the label of a value", labels.label("focus").equals("Only when selected"));
         check("label of a value that isn't allowed is the default's", labels.label("rubbish").equals("Always"));
         check("a Setting has its title", labels.title.equals("Labels") && Options.find(Options.QUICK_MENU).title.equals("Quick menu (Beta)"));
