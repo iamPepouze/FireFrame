@@ -19,11 +19,11 @@ PRs are squash-merged (the only method allowed, upstream syncs excepted: see bel
 
 ### Upstream syncs: the one exception
 
-A PR that brings in upstream (`dyascj/FireFrame`) is merged with a merge commit, not squashed, so upstream's commits become ancestors of `main` and the next sync doesn't resolve the same conflicts again (ADR 0004). GitHub can't allow a merge method for some PRs only, so merge commits stay off and are turned on just for the sync:
+A PR that brings in upstream (`dyascj/FireFrame`) is merged with a merge commit, not squashed (why: ADR 0004):
 
 1. **Turn on.** Add "Merge" to the allowed merge methods of the `main: PRs with a green Check` ruleset, and tick "Allow merge commits" in the repo settings (General → Pull Requests).
-2. **Merge.** `gh pr merge --repo iamPepouze/FireFrame <n> --merge`. The sync PR is checked like any other first: green `check`, up to date with `main`.
-3. **Turn off.** Untick "Allow merge commits" and take "Merge" out of the ruleset again, right after the merge, so squash is once more the only method.
+2. **Merge.** `gh pr merge --repo iamPepouze/FireFrame <n> --merge`.
+3. **Turn off.** Untick "Allow merge commits" and take "Merge" out of the ruleset again, right after the merge.
 
 Nothing else changes: every other PR is still squash-merged.
 

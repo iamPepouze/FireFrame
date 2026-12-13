@@ -35,7 +35,8 @@ Taking an app off the Dock for good. Unlike a Hidden app, it stays in the app dr
 _Avoid_: Hide (a different action), delete
 
 **App drawer**:
-The full list of installed apps, Hidden apps left out. It opens from the grid button.
+The full list of installed apps, Hidden apps left out. It opens from the grid button at the top right of Home.
+"All apps" is only an on-screen label (the drawer's header, the "Down opens all apps" setting): don't use it as a term in the docs.
 _Avoid_: All apps, app list, launcher grid
 
 **Move mode**:
