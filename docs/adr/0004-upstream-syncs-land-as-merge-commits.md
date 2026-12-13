@@ -12,6 +12,6 @@ GitHub can't allow a merge method for some PRs only. So merge commits stay off. 
 
 ## Consequences
 
-- `main` has merge commits from upstream syncs only. In a sync, the merge commit is where upstream's changes are fitted to the fork's code.
+- `main` has merge commits from upstream syncs only. A sync fits upstream's changes to the fork's code where its branch merges upstream, so that is where its conflicts are resolved.
 - A sync PR is checked like any other: green `check`, up to date with `main`.
 - Upstream's own version numbers stay in its history. The fork sets its own in the merge (ADR 0002).
