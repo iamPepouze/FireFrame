@@ -27,6 +27,7 @@ final class FetcherTests {
         final Map<String, String> bodies = new HashMap<>();
         final Map<String, Long> sizes = new HashMap<>();
         final List<String> asked = new ArrayList<>();
+        Runnable whileAsking; // runs once, during the next request: something changes while it is out
 
         FakeHttp answer(String url, String body) { bodies.put(url, body); return this; }
 
@@ -45,6 +46,7 @@ final class FetcherTests {
 
         @Override public String read(String url) throws IOException {
             asked.add(url);
+            if (whileAsking != null) { Runnable w = whileAsking; whileAsking = null; w.run(); }
             String b = bodies.get(url);
             if (b == null) throw new IOException("offline: " + url);
             return b;
@@ -319,7 +321,19 @@ final class FetcherTests {
         check("fetch now while running doesn't start a second fetch beside it", r.queue.size() == 1);
         r.run(5);
         check("fetch now while running: exactly one more fetch", r.http.count(FORECAST) == 3);
-        r.told.clear();
+        final Rig picked = new Rig().weather();
+        r = picked;
+        r.fetcher.fetchDue();
+        r.http.whileAsking = () -> { // a new city is picked while the old one's weather is fetched
+            picked.store.put("weather_lat", "48.1374");
+            picked.fetcher.fetchNow(Fetcher.Source.WEATHER);
+        };
+        r.http.answer(Weather.forecastUrl("48.1374", "13.4050"), "{\"current\":{\"temperature_2m\":-1,\"weather_code\":0}}");
+        r.run();
+        check("a reading of the old city isn't stored for the new one", r.store.get("weather_at") == null && r.told.isEmpty());
+        r.run();
+        check("the new city's reading follows", "-1.0".equals(r.store.get("weather_temp")) && r.told.size() == 1);
+
         r = new Rig().wiki();
         r.fetcher.fetchNow(Fetcher.Source.WIKI);
         r.fetcher.fetchNow(Fetcher.Source.NASA);
@@ -392,6 +406,14 @@ final class FetcherTests {
         r.run();
         check("an unsuitable size is discarded", !r.pictures.has("nasa") && r.pictures.discarded == 1 && r.pictures.saved.isEmpty());
         check("and is a failure", r.store.get("daily_at_nasa") == null && r.told.isEmpty() && !r.fetcher.due(Fetcher.Source.NASA));
+
+        r = new Rig().nasa();
+        r.http.answer(Pictures.NASA, nasaAnswer("https://n/bad.jpg", "https://n/sd.jpg", "image")).answer("https://n/bad.jpg", "garbage")
+                .picture("https://n/sd.jpg", 1920, 1080, 1000);
+        r.fetcher.fetchDue();
+        r.run();
+        check("a picture that can't be read is discarded and the next address used",
+                r.pictures.kept.contains("nasa") && r.pictures.discarded == 1 && r.pictures.saved.isEmpty());
 
         r = new Rig().nasa();
         r.http.answer(Pictures.NASA, nasaAnswer(null, "https://n/v", "video"));

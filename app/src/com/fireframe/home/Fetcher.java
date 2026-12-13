@@ -175,7 +175,10 @@ final class Fetcher {
     private String fetch(Source s) throws Exception {
         switch (s) {
             case WEATHER:
-                Weather.Reading r = Weather.reading(http.read(Weather.forecastUrl(store.get("weather_lat"), store.get("weather_lon"))));
+                String lat = store.get("weather_lat"), lon = store.get("weather_lon");
+                Weather.Reading r = Weather.reading(http.read(Weather.forecastUrl(lat, lon)));
+                // Another city was picked meanwhile: this reading is of the old one. Its fetch now follows this one.
+                if (!lat.equals(store.get("weather_lat")) || !lon.equals(store.get("weather_lon"))) throw new IOException("the city changed");
                 store.put("weather_temp", String.valueOf(r.temp));
                 store.put("weather_code", String.valueOf(r.code));
                 store.put(s.successKey, String.valueOf(clock.now()));
@@ -211,8 +214,8 @@ final class Fetcher {
                 store.put(s.successKey, String.valueOf(clock.now()));
                 store.put("daily_credit_" + name, p.credit);
                 return;
-            } catch (IOException e) {
-                pictures.discard(name); // offline, or too big: the next address, if there is one
+            } catch (Exception e) {
+                pictures.discard(name); // offline, too big or unreadable: the next address, if there is one
             }
         }
         throw new IOException("no address gave a wallpaper picture");
