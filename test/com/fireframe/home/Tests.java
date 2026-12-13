@@ -49,6 +49,8 @@ public class Tests {
         DockTests.run();
         OptionsTests.run();
         SettingsMenuTests.run();
+        JsonTests.run();
+        FetcherTests.run();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));

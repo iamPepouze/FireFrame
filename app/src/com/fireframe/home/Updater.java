@@ -11,24 +11,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 
-// Updates FireFrame from its GitHub releases. Once a day it looks for a newer release; "Update" in the
+// Updates FireFrame from its GitHub releases. Once a day the Fetcher looks for a newer release; "Update" in the
 // settings menu downloads its APK and hands it to Android's installer, which asks for one OK on the TV.
 // Releases are signed with the same key, so the update installs over the top and keeps everything.
 public class Updater extends BroadcastReceiver {
-    static final long DAY = 24 * 60 * 60 * 1000L;
-    static final int UP_TO_DATE = 0, AVAILABLE = 1, FAILED = 2;
-
-    interface Result { void done(int state, String version); }
-
     // The releases of the repo named in res/values/config.xml, so a fork can follow its own releases.
     static String latest(Context c) {
         int id = c.getResources().getIdentifier("update_repo", "string", c.getPackageName());
@@ -39,58 +28,19 @@ public class Updater extends BroadcastReceiver {
         return c.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
     }
 
-    // At most once a day, in the background, unless the setting is off. Runs found on the main thread if there's a newer release.
-    static void check(final Context c, final Runnable found) {
-        final SharedPreferences prefs = prefs(c);
-        if ("off".equals(PrefsStore.options(c).get(Options.UPDATE_CHECK))) return;
-        long now = System.currentTimeMillis();
-        if (now - prefs.getLong("update_checked", 0) < DAY) return;
-        prefs.edit().putLong("update_checked", now).apply();
-        ask(c, (state, version) -> { if (state == AVAILABLE) found.run(); });
-    }
-
-    // Asks now, whatever the daily limit. r runs on the main thread.
-    static void checkNow(final Context c, final Result r) {
-        ask(c, r);
-    }
-
-    // Reads the latest release and stores its version and APK. A failure (offline, GitHub down, no APK) runs r with FAILED.
-    private static void ask(final Context c, final Result r) {
-        final SharedPreferences prefs = prefs(c);
-        new Thread(() -> {
-            int state = FAILED;
-            String version = null;
-            try {
-                JSONObject release = new JSONObject(read(latest(c)));
-                String tag = release.getString("tag_name").replaceFirst("^v", "");
-                JSONArray assets = release.getJSONArray("assets");
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject a = assets.getJSONObject(i);
-                    if (!a.getString("name").endsWith(".apk")) continue;
-                    prefs.edit().putString("update_version", tag)
-                            .putString("update_url", a.getString("browser_download_url")).apply();
-                    String newer = available(c);
-                    version = newer != null ? newer : c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-                    state = newer != null ? AVAILABLE : UP_TO_DATE;
-                    break;
-                }
-            } catch (Exception e) {
-                // Offline or GitHub is down: state stays FAILED.
-            }
-            final int s = state;
-            final String v = version;
-            new Handler(Looper.getMainLooper()).post(() -> r.done(s, v));
-        }).start();
-    }
-
-    // The newer version found by check, or null.
+    // The newer version the last Update check found, or null.
     static String available(Context c) {
         String v = prefs(c).getString("update_version", null);
         try {
-            return v != null && Version.newer(v, c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName) ? v : null;
+            return v != null && Version.newer(v, installed(c)) ? v : null;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // The versionName of the FireFrame running now.
+    static String installed(Context c) throws Exception {
+        return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
     }
 
     static void install(final Context c, final Runnable failed) {
@@ -107,7 +57,7 @@ public class Updater extends BroadcastReceiver {
             try {
                 id = pi.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
                 PackageInstaller.Session s = pi.openSession(id);
-                try (InputStream in = open(url); OutputStream out = s.openWrite("fireframe.apk", 0, -1)) {
+                try (InputStream in = new NetHttp().open(url); OutputStream out = s.openWrite("fireframe.apk", 0, -1)) {
                     byte[] buf = new byte[64 * 1024];
                     for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
                     s.fsync(out);
@@ -139,24 +89,6 @@ public class Updater extends BroadcastReceiver {
                     ? L.t("This FireFrame was signed by someone else, so Android can't update it from the releases. Install the release APK once, or build and publish your own.")
                     : String.format(L.t("FireFrame couldn't update: %s"), i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             Toast.makeText(c, text, Toast.LENGTH_LONG).show();
-        }
-    }
-
-    static InputStream open(String url) throws Exception {
-        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-        h.setRequestProperty("User-Agent", "FireFrame"); // GitHub's API requires one
-        h.setConnectTimeout(15000);
-        h.setReadTimeout(30000);
-        if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
-        return h.getInputStream();
-    }
-
-    static String read(String url) throws Exception {
-        try (InputStream in = open(url)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[16 * 1024];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            return out.toString("UTF-8");
         }
     }
 }

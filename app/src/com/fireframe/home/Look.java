@@ -104,7 +104,7 @@ final class Look {
             String pattern = android.text.format.DateFormat.getBestDateTimePattern(L.locale(), "EEEdMMM");
             sb.append(new java.text.SimpleDateFormat(pattern, L.locale()).format(new java.util.Date()));
         }
-        String weather = Weather.line(s.prefs, s.options);
+        String weather = Weather.line(s.store, s.options, System.currentTimeMillis());
         if (!weather.isEmpty()) {
             if (sb.length() > 0) sb.append("  ·  ");
             sb.append(weather);

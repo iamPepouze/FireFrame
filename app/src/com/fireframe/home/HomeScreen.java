@@ -112,7 +112,9 @@ public class HomeScreen extends FrameLayout {
     final List<ViewGroup> layers = new ArrayList<>();
 
     SharedPreferences prefs;
+    Store store; // the same storage as prefs, as a Store
     Options options; // the user's Settings, on the same storage as prefs
+    final Fetcher fetcher; // the weather, the pictures of the day and the Update check, shared with the other copy
     PackageManager pm;
     int screenW, screenH;
     float s;
@@ -136,7 +138,7 @@ public class HomeScreen extends FrameLayout {
     TextView moveHint;
 
     // TextClock stops ticking in an overlay window, so the time is kept here: updated on the minute.
-    // The same minute tick also keeps the date and weather, and moves the slideshow on.
+    // The same minute tick also keeps the date and weather, moves the slideshow on, and fetches whatever is due.
     final Runnable tick = new Runnable() {
         @Override public void run() {
             String clockPref = options.get(Options.CLOCK);
@@ -144,9 +146,8 @@ public class HomeScreen extends FrameLayout {
             clock.setText(android.text.format.DateFormat.format(h24 ? "H:mm" : "h:mm", new java.util.Date()));
             wall.maybeSlide();
             look.applyNight();
-            wall.fetchDaily();
+            fetcher.fetchDue();
             look.updateDateLine();
-            Weather.refresh(prefs, options, look::updateDateLine);
             removeCallbacks(this);
             postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
         }
@@ -159,6 +160,15 @@ public class HomeScreen extends FrameLayout {
     int builtRevision = -1, builtDisplay = -1; // the Dock's revisions the tiles were last built with
     boolean dockBuilt;
     ValueAnimator dockAnim;
+
+    // A source the Fetcher fetched has new data: show it.
+    final Fetcher.Listener fetched = source -> {
+        if (source == Fetcher.Source.WEATHER) look.updateDateLine();
+        else if (source == Fetcher.Source.UPDATE) {
+            String v = Updater.available(getContext());
+            if (v != null && isShown()) showCaption(String.format(L.t("FireFrame %s is out. Update it from Settings, top right."), v));
+        } else wall.pictureFetched();
+    };
 
     final BroadcastReceiver timeChanged = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { tick.run(); }
@@ -179,7 +189,9 @@ public class HomeScreen extends FrameLayout {
         ctx = c;
         this.host = host;
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
-        options = PrefsStore.options(ctx);
+        store = PrefsStore.of(ctx);
+        options = new Options(store);
+        fetcher = FireFrameApp.fetcher(ctx);
         L.lang = options.get(Options.LANG);
         pm = ctx.getPackageManager();
         dock = FireFrameApp.dock(ctx);
@@ -301,6 +313,7 @@ public class HomeScreen extends FrameLayout {
         IntentFilter time = new IntentFilter(Intent.ACTION_TIME_CHANGED); // the TV syncs its clock after boot
         time.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         ctx.registerReceiver(timeChanged, time);
+        fetcher.listen(fetched);
         tick.run();
     }
 
@@ -308,6 +321,7 @@ public class HomeScreen extends FrameLayout {
     protected void onDetachedFromWindow() {
         ctx.unregisterReceiver(packagesChanged);
         ctx.unregisterReceiver(timeChanged);
+        fetcher.unlisten(fetched);
         removeCallbacks(tick);
         move.cancelMoveQuiet();
         super.onDetachedFromWindow();
@@ -354,7 +368,7 @@ public class HomeScreen extends FrameLayout {
         if (e.isEmpty()) return;
         if (e.contains(Options.Effect.LANGUAGE)) L.lang = options.get(Options.LANG);
         if (e.contains(Options.Effect.SLIDESHOW)) prefs.edit().putLong("slide_at", System.currentTimeMillis()).apply();
-        if (e.contains(Options.Effect.WEATHER)) prefs.edit().putLong("weather_at", 0).apply(); // fetch again now
+        if (e.contains(Options.Effect.WEATHER)) fetcher.fetchNow(Fetcher.Source.WEATHER);
         if (e.contains(Options.Effect.GLASS)) look.applyGlass();
         // How the Dock is drawn: folder names and labels in the new language, the tiles' size and the dock's width.
         // The other copy rebuilds its Dock too, the next time it is shown.
@@ -405,8 +419,7 @@ public class HomeScreen extends FrameLayout {
         look.applyGlass();
         look.applyNight();
         look.applyClockSize();
-        tick.run();
-        Updater.check(ctx, () -> showCaption(String.format(L.t("FireFrame %s is out. Update it from Settings, top right."), Updater.available(ctx))));
+        tick.run(); // fetches what is due, the Update check too
         if (reset) while (!layers.isEmpty()) closeLayer();
         if (!wall.wallpaperKey().equals(wall.shownWallpaper) || wall.seenPhotoVersion != Wallpapers.photoVersion) wall.showWallpaper(wall.wallpaperKey());
         if ((appsChanged || builtRevision != dock.revision() || builtDisplay != dock.displayRevision()) && layers.isEmpty()) buildDock();

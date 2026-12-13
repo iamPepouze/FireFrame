@@ -123,26 +123,23 @@ final class Wallpapers {
         return c;
     }
 
-    // The source changed: start from its first picture, and fetch today's if it's a picture of the day.
+    // The source changed: start from its first picture, and fetch today's now if it's a picture of the day.
     void newSource() {
         cachedKey = null;
         photoVersion++;
-        s.prefs.edit().putLong("daily_at_wiki", 0).putLong("daily_at_nasa", 0).apply();
-        Daily.tried = 0;
         List<String> c = choices();
         s.prefs.edit().putString("wallpaper", c.get(0)).apply();
         showWallpaper(c.get(0));
-        fetchDaily();
+        String src = s.options.get(Options.BG_SOURCE);
+        if (src.equals("wiki")) s.fetcher.fetchNow(Fetcher.Source.WIKI);
+        else if (src.equals("nasa")) s.fetcher.fetchNow(Fetcher.Source.NASA);
     }
 
-    void fetchDaily() {
-        String src = s.options.get(Options.BG_SOURCE);
-        if (!src.equals("wiki") && !src.equals("nasa")) return;
-        Daily.refresh(s.ctx, s.prefs, src, () -> {
-            cachedKey = null;
-            photoVersion++;
-            showWallpaper(wallpaperKey());
-        });
+    // The Fetcher has a new picture of the day. The copy on screen shows it now; the other one on its next show.
+    void pictureFetched() {
+        cachedKey = null;
+        photoVersion++;
+        if (s.isShown()) showWallpaper(wallpaperKey());
     }
 
     void nextWallpaper() {
