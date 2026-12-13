@@ -134,14 +134,14 @@ public class HomeScreen extends FrameLayout {
     // The same minute tick also keeps the date and weather, and moves the slideshow on.
     final Runnable tick = new Runnable() {
         @Override public void run() {
-            String clockPref = prefs.getString("clock", "auto");
+            String clockPref = options.get(Options.CLOCK);
             boolean h24 = "24".equals(clockPref) || ("auto".equals(clockPref) && android.text.format.DateFormat.is24HourFormat(ctx));
             clock.setText(android.text.format.DateFormat.format(h24 ? "H:mm" : "h:mm", new java.util.Date()));
             wall.maybeSlide();
             look.applyNight();
             wall.fetchDaily();
             look.updateDateLine();
-            Weather.refresh(prefs, look::updateDateLine);
+            Weather.refresh(prefs, options, look::updateDateLine);
             removeCallbacks(this);
             postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
         }
@@ -174,8 +174,8 @@ public class HomeScreen extends FrameLayout {
         ctx = c;
         this.host = host;
         prefs = ctx.getSharedPreferences("fireframe", Context.MODE_PRIVATE);
-        options = new Options(PrefsStore.of(ctx));
-        L.lang = prefs.getString("lang", "auto");
+        options = PrefsStore.options(ctx);
+        L.lang = options.get(Options.LANG);
         pm = ctx.getPackageManager();
         dock = FireFrameApp.dock(ctx);
         DisplayMetrics dm = new DisplayMetrics();
@@ -384,7 +384,7 @@ public class HomeScreen extends FrameLayout {
         }
         if (move.moving != null) move.endMove(false); // Home pressed mid-move: put the tile back
         // Settings changed in the other copy (the app or the overlay) show up here too.
-        L.lang = prefs.getString("lang", "auto");
+        L.lang = options.get(Options.LANG);
         look.applyGlass();
         look.applyNight();
         look.applyClockSize();
@@ -464,7 +464,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     // Dock size, in the 1920x1080 layout. Compact fits a seventh app on the dock.
-    boolean compact() { return "compact".equals(prefs.getString("dock_size", "normal")); }
+    boolean compact() { return "compact".equals(options.get(Options.DOCK_SIZE)); }
     int tileW() { return compact() ? 240 : 288; }
     int tileH() { return compact() ? 168 : 200; }
 
@@ -495,7 +495,7 @@ public class HomeScreen extends FrameLayout {
         if (layers.isEmpty()) dockRow.getChildAt(Math.min(keep, dockRow.getChildCount() - 1)).requestFocus();
     }
 
-    boolean dockFit() { return "on".equals(prefs.getString("dock_fit", "off")); }
+    boolean dockFit() { return "on".equals(options.get(Options.DOCK_FIT)); }
 
     // Where a dock for this many tiles sits, in the 1920x1080 layout: the full width, or with "Dynamic dock" on,
     // centred and only as wide as its tiles. The quick menu uses it too, so both docks are the same size.
@@ -613,7 +613,7 @@ public class HomeScreen extends FrameLayout {
                 icon.setScaleX(HIDDEN_LABEL_SCALE);
                 icon.setScaleY(HIDDEN_LABEL_SCALE);
             }
-        } else if ("off".equals(prefs.getString("drawer_labels", "on"))) {
+        } else if ("off".equals(options.get(Options.DRAWER_LABELS))) {
             name.setVisibility(View.GONE); // app drawer, folders and pickers
         }
 
@@ -1040,7 +1040,7 @@ public class HomeScreen extends FrameLayout {
         grid.setColumnCount(6);
         View first = null;
         List<String> recent = new ArrayList<>();
-        if (where == DRAWER && "on".equals(prefs.getString("recent", "on"))) {
+        if (where == DRAWER && "on".equals(options.get(Options.RECENT))) {
             for (String r : prefs.getString("recent_apps", "").split(",")) if (apps.containsKey(r) && recent.size() < 6) recent.add(r);
         }
         if (!recent.isEmpty()) gridHeader(grid, L.t("Recently used"));

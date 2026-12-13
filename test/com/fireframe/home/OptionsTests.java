@@ -1,8 +1,14 @@
 package com.fireframe.home;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.fireframe.home.Tests.check;
 
@@ -29,6 +35,7 @@ final class OptionsTests {
         adb();
         effects();
         listing();
+        readers();
     }
 
     static void reads() {
@@ -139,5 +146,20 @@ final class OptionsTests {
         check("the weather city is typed in, with no value list", city.typedIn() && city.values.isEmpty());
         check("a typed-in Setting's label is the text itself", city.label("Berlin").equals("Berlin"));
         check("the wallpaper source keeps My photos", Options.find(Options.BG_SOURCE).values.contains("photos"));
+    }
+
+    // Every read of a Setting goes through Options: no other source file spells out a Setting's key (or a
+    // default next to it) in a storage call, where a typo would compile and quietly read the default.
+    static void readers() {
+        Pattern call = Pattern.compile("\\.(?:getString|getBoolean|getInt|getLong|getFloat|putString|remove)\\(\"([a-z_]+)\"");
+        File[] sources = new File("app/src/com/fireframe/home").listFiles((d, n) -> n.endsWith(".java") && !n.equals("Options.java"));
+        check("the app's sources are found", sources != null && sources.length > 10);
+        for (File f : sources) {
+            String text;
+            try { text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); }
+            catch (IOException e) { throw new RuntimeException(e); }
+            Matcher m = call.matcher(text);
+            while (m.find()) check(f.getName() + " reads the Setting " + m.group(1) + " through Options", Options.find(m.group(1)) == null);
+        }
     }
 }

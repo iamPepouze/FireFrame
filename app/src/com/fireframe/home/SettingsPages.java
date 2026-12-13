@@ -177,7 +177,7 @@ final class SettingsPages {
     // "" when cleared, or null if there was no such city or no connection.
     void setCity(final String city, final Done done) {
         if (city.isEmpty() || city.equalsIgnoreCase("off")) {
-            s.prefs.edit().remove("weather_city").remove("weather_lat").remove("weather_lon").putLong("weather_at", 0).apply();
+            s.prefs.edit().remove(Options.WEATHER_CITY).remove("weather_lat").remove("weather_lon").putLong("weather_at", 0).apply();
             s.look.updateDateLine();
             if (done != null) done.done("");
             return;
@@ -189,8 +189,8 @@ final class SettingsPages {
             s.post(() -> {
                 if (r != null) {
                     // Picking a city is a clear sign you want the weather, so it turns on.
-                    s.prefs.edit().putString("weather_city", r[0]).putString("weather_lat", r[1])
-                            .putString("weather_lon", r[2]).putString("weather", "on").putLong("weather_at", 0).apply();
+                    s.prefs.edit().putString(Options.WEATHER_CITY, r[0]).putString("weather_lat", r[1])
+                            .putString("weather_lon", r[2]).putString(Options.WEATHER, "on").putLong("weather_at", 0).apply();
                     Weather.tried = 0;
                     s.tick.run();
                 }
@@ -202,7 +202,7 @@ final class SettingsPages {
     interface Entry { void submit(String text, TextView status, Runnable close); }
 
     void openCityEntry(View returnFocus) {
-        openTextEntry(returnFocus, L.t("Weather city"), s.prefs.getString("weather_city", ""), (text, status, close) -> {
+        openTextEntry(returnFocus, L.t("Weather city"), s.options.get(Options.WEATHER_CITY), (text, status, close) -> {
             status.setText(L.t("Looking up…"));
             setCity(text, name -> {
                 if (name == null) status.setText(L.t("Couldn't find that city. Check the Wi-Fi and the spelling."));

@@ -102,11 +102,16 @@ public class HomeService extends AccessibilityService {
         return super.onUnbind(intent);
     }
 
+    // The Quick menu is a Beta Setting: off unless chosen.
+    private boolean quickMenuOn() {
+        return "on".equals(PrefsStore.options(this).get(Options.QUICK_MENU));
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         // Amazon's menu window is listed as soon as it is added, before its content draws: earlier than window-state.
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            if (hudOpen || !"on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT)) || FireFrameApp.crashGuardOn(this)) return;
+            if (hudOpen || !quickMenuOn() || FireFrameApp.crashGuardOn(this)) return;
             for (AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo root = w.getRoot();
                 // The settings app has other screens too: only the quick menu has the clock id (needs flagReportViewIds).
@@ -121,7 +126,7 @@ public class HomeService extends AccessibilityService {
         CharSequence pkg = e.getPackageName();
         if (pkg == null) return;
         String p = pkg.toString();
-        if (p.equals(HUD_PACKAGE) && "on".equals(Updater.prefs(this).getString("hud", QuickMenu.HUD_DEFAULT))) {
+        if (p.equals(HUD_PACKAGE) && quickMenuOn()) {
             // Amazon's long-Home menu: cover it with FireFrame's own. With the quick menu off, Fire TV
             // Settings events go on below like any other app, so FireFrame's screen steps aside as before.
             if (String.valueOf(e.getClassName()).contains("HudActivity")) openHud();

@@ -10,7 +10,7 @@ import java.util.Map;
 final class L {
     private L() {}
 
-    static String lang = "auto"; // "auto" follows the TV's language; or "en", "de". Set from the settings.
+    static String lang = Options.find(Options.LANG).def; // "auto" follows the TV's language; or "en", "de". Set from the settings.
 
     static final Map<String, String> DE = new HashMap<>();
     static {
