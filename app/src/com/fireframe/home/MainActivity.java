@@ -29,7 +29,6 @@ public class MainActivity extends Activity {
             @Override public void menusClosed() {} // the Overlay's menus hold it up, not the App screen's
             @Override public boolean launchThroughAmazon(String label, Runnable otherwise) { return false; }
             @Override public void finish() { MainActivity.this.finish(); }
-            @Override public void setNightVeil(float alpha) {} // the Overlay's copy drives it: this one sits under it
         });
         screen.applyExtras(getIntent());
         setContentView(screen);

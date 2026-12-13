@@ -85,7 +85,6 @@ public class HomeWatcher extends Service {
             @Override public void menusClosed() { takeover.menusClosed(); }
             @Override public boolean launchThroughAmazon(String label, Runnable otherwise) { return false; }
             @Override public void finish() {}
-            @Override public void setNightVeil(float alpha) {}
         });
         window = OverlayWindow.systemAlert(this, overlay);
         takeover.plug(window);

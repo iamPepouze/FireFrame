@@ -71,8 +71,6 @@ public class HomeScreen extends FrameLayout {
         // Opens an app by pressing its tile on Amazon's launcher, else otherwise. False if this host can't.
         boolean launchThroughAmazon(String label, Runnable otherwise);
         void finish();
-        // The night veil over other apps, until #6 moves it to the accessibility service.
-        void setNightVeil(float alpha);
     }
 
     // White logos in assets/logos. Apps without one show their own icon in grey.
@@ -115,6 +113,7 @@ public class HomeScreen extends FrameLayout {
     Store store; // the same storage as prefs, as a Store
     Options options; // the user's Settings, on the same storage as prefs
     final Fetcher fetcher; // the weather, the pictures of the day and the Update check, shared with the other copy
+    final Night night; // Night mode's rules, shared with the other copy and the veil over other apps
     PackageManager pm;
     int screenW, screenH;
     float s;
@@ -192,6 +191,7 @@ public class HomeScreen extends FrameLayout {
         store = PrefsStore.of(ctx);
         options = new Options(store);
         fetcher = FireFrameApp.fetcher(ctx);
+        night = FireFrameApp.night(ctx);
         L.lang = options.get(Options.LANG);
         pm = ctx.getPackageManager();
         dock = FireFrameApp.dock(ctx);
@@ -220,7 +220,7 @@ public class HomeScreen extends FrameLayout {
         root.addView(base, new FrameLayout.LayoutParams(-1, -1));
         // Night mode: a dark, warm veil over everything, kept on top of the menus too.
         nightScrim = new View(ctx);
-        nightScrim.setBackgroundColor(0xFF140A02);
+        nightScrim.setBackgroundColor(Night.VEIL_COLOR);
         nightScrim.setAlpha(0f);
         root.addView(nightScrim, new FrameLayout.LayoutParams(-1, -1));
 
@@ -377,12 +377,9 @@ public class HomeScreen extends FrameLayout {
             buildDock();
         }
         if (e.contains(Options.Effect.CLOCK)) look.applyClockSize();
-        if (e.contains(Options.Effect.NIGHT)) {
-            prefs.edit().remove("night_ov").apply(); // a change of the setting overrides the moon button
-            look.applyNight();
-            // The overlay's copy drives the veil over other apps; without this it would only hear of the change on its next minute.
-            if (HomeService.running != null && HomeService.running.overlay != null) HomeService.running.overlay.look.applyNight();
-        }
+        // Night ends a Moon override when the schedule changes, and tells the veil over other apps.
+        night.settingsChanged(e);
+        if (e.contains(Options.Effect.NIGHT)) look.applyNight();
         if (e.contains(Options.Effect.WALLPAPER)) wall.newSource();
         if (e.contains(Options.Effect.SCREEN)) tick.run();
     }
