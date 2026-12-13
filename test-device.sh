@@ -336,7 +336,9 @@ back_home() {
 }
 
 # The row of the Settings page that has the focus, counted from 0, while ON_SETTINGS is 1: the run visits the
-# Settings page once and opens its sub pages from there. Back from a sub page gives the focus back to its row.
+# Settings page once and opens its sub pages from there. Back from a sub page gives the focus back to the row that
+# opened it (HomeScreen.closeLayer): ROW counts on that. If it ever changes, OK lands on another row, and rows that
+# aren't pages change a setting, so the sub page checks keep to page rows and check the title that opened.
 ON_SETTINGS=0 ROW=0
 
 # Open the Settings page from the gear menu. PASS if its title is on screen; its first row has the focus.
@@ -457,7 +459,7 @@ ensure_front
 # 3. Settings pages, in one visit: the Settings page opens, each sub page opens from it and Back returns to it,
 #    then one more Back returns home. Their rows are checked by the unit tests (SettingsMenuTests). Night mode is
 #    the 7th row of the Settings page, Dock and apps the 8th.
-check "settings page opens" open_settings_page
+settings_check "settings page opens" open_settings_page
 settings_check "night mode page opens, Back returns to settings" sub_page_round_trip 6 "Night mode|Nachtmodus"
 settings_check "dock and apps page opens, Back returns to settings" dock_round_trip
 check "Back from the settings page returns home" settings_back_home || home
