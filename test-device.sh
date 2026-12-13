@@ -339,14 +339,28 @@ back_home() {
 # A settings page opens, and Back returns home: "page_round_trip ROW TITLES BACKS", as open_page and back_home take them.
 page_round_trip() { open_page "$1" "$2" && back_home "$3"; }
 
+# The value shown next to a settings row at the last read_screen: the text after its title, one of the
+# |-separated texts $1. Empty if the row wasn't on screen.
+row_value() {
+  printf '%s\n' "$SCREEN" | grep -A1 -E "^($1)" | sed -n 2p
+}
+
 # The Settings page opens and Back returns home. On the way, remember how Quick menu (Beta) is set, the 11th row:
 # section 6 turns it on for its checks and puts it back. It is Off by default.
 settings_round_trip() {
   open_page 0 "Settings|Einstellungen" || return 1
   keys KEYCODE_DPAD_DOWN 10 # no OK on these rows: Language would switch the language
   read_screen
-  HUD_WAS=$(printf '%s\n' "$SCREEN" | grep -A1 -E '^(Quick menu|Schnellmenü)' | sed -n 2p)
+  HUD_WAS=$(row_value "Quick menu|Schnellmenü")
   back_home 1
+}
+
+# The Dock and apps page opens and Back returns home. On the way, remember how Down opens all apps is set, the
+# 5th row, on screen as the page opens: section 7 turns it off for Move mode and puts it back. It is Off by default.
+dock_round_trip() {
+  open_page 7 "Dock and apps|Dock und Apps" || return 1
+  DOWN_WAS=$(row_value "Down opens all apps|Nach unten öffnet alle Apps")
+  back_home 2
 }
 
 # The Setup guide opens with the intent that fireframe.sh setup uses, and Back closes it. Only Back is pressed, so
@@ -390,7 +404,7 @@ check "settings page opens, Back returns home" settings_round_trip || home
 ensure_front
 check "night mode page opens, Back returns home" page_round_trip 6 "Night mode|Nachtmodus" 2 || home
 ensure_front
-check "dock and apps page opens, Back returns home" page_round_trip 7 "Dock and apps|Dock und Apps" 2 || home
+check "dock and apps page opens, Back returns home" dock_round_trip || home
 ensure_front
 
 # 5. The grid button opens the app drawer. Back closes it.
@@ -417,6 +431,8 @@ ensure_front
 
 # 7. Move mode: long-press OK on a dock app. Back must leave it. The hint can't always be read: the tiles
 #    wiggle, and uiautomator won't dump a moving screen, so that one is only a WARN.
+# Down opens all apps would open the App drawer from the dock: off for this step, and back on after it.
+case "$DOWN_WAS" in On|An) tv "am start -n $PKG/.MainActivity --es set down_apps=off" >/dev/null; sleep 2 ;; esac
 home
 key KEYCODE_DPAD_DOWN # focus the dock
 longpress_ok
@@ -431,6 +447,7 @@ check "move hint gone (Verschieben)" assert_absent "Verschieben"
 check "move hint gone (Move)" assert_absent "Move"
 check "back on FireFrame after move mode" assert_front $PKG
 ensure_front
+case "$DOWN_WAS" in On|An) tv "am start -n $PKG/.MainActivity --es set down_apps=on" >/dev/null; sleep 2 ;; esac
 
 # 7b. The setup guide opens, and Back closes it. Its screens are checked by the unit tests (SettingsMenuTests).
 home

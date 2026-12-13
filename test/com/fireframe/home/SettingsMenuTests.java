@@ -43,7 +43,7 @@ final class SettingsMenuTests {
             "Weather: Weather, Weather city, Temperature",
             "Background: Wallpaper source, Slideshow",
             "Night mode: Night mode, Night strength, Also in other apps (Beta), Night from, Night until",
-            "Dock and apps: Dock size, Dynamic dock, Labels, App names in the drawer, Glass, Recently used apps, Hidden apps",
+            "Dock and apps: Dock size, Dynamic dock, Dock style, App icons, Down opens all apps, Labels, App names in the drawer, Glass, Recently used apps, Hidden apps",
             "Updates: Check for updates, Automatic update check, Install update",
         };
         for (String want : pages) {
@@ -69,6 +69,12 @@ final class SettingsMenuTests {
         check("the four action rows are actions, not Settings", actions == 4 && Arrays.stream(SettingsMenu.Action.values())
                 .allMatch(a -> all.stream().filter(r -> r.action == a).count() == 1));
         for (SettingsMenu.Row r : all) check("a row has its German text: " + r.title(), L.DE.containsKey(r.title()));
+        SettingsMenu.Page dock = sub(top, "Dock and apps");
+        for (String key : new String[] {Options.DOCK_STYLE, Options.ICONS, Options.DOWN_APPS}) {
+            check("the Dock and apps page has a row for " + key, dock != null && dock.rows.stream().anyMatch(r -> key.equals(r.key)));
+            Options.Option o = Options.find(key);
+            check(key + "'s values have their German text", o != null && o.labels.stream().allMatch(L.DE::containsKey));
+        }
         check("every page title has its German text", L.DE.containsKey(top.title)
                 && all.stream().filter(r -> r.page != null).allMatch(r -> L.DE.containsKey(r.page.title)));
         check("no fake setting keys remain", Arrays.asList("hidden_apps_open", "update_now", "update_install", "welcome_open")
