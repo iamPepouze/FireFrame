@@ -12,14 +12,15 @@ import java.util.Set;
 // Every user Setting, defined once: its key, its default, the values it allows with their English labels
 // (translated where they are shown), and what a change of it affects. Reads and writes go through a Store.
 // A stored value that isn't allowed reads as the default; storage isn't rewritten. What FireFrame keeps for
-// itself (night_ov, slide_at, weather_at, weather_lat, weather_lon, welcome, update bookkeeping, the Dock's
+// itself (night_on, night_ov, slide_at, weather_at, weather_lat, weather_lon, welcome, update bookkeeping, the Dock's
 // keys) is not a Setting and stays with the code that owns it.
 final class Options {
     // What a change of a Setting affects, for the home screen to act on once per kind.
     enum Effect {
         LANGUAGE,  // the language of FireFrame's texts
         DOCK,      // how the Dock is drawn: tile size, width, style, icons, labels, Folder names
-        NIGHT,     // Night mode: the moon override ends and the veil is redrawn, also on the Overlay
+        NIGHT,     // Night mode: the veil and the moon button are redrawn, the veil over other apps too
+        NIGHT_SCHEDULE, // when Night mode is on: the Moon override ends
         WEATHER,   // the Weather line: fetched again now
         WALLPAPER, // the wallpaper source
         SLIDESHOW, // the slideshow timer starts again
@@ -95,11 +96,11 @@ final class Options {
                 "wiki", "Wikimedia daily", "nasa", "NASA daily"), Effect.WALLPAPER);
         add(SLIDE, "Slideshow", "0", choices("0", "Off", "1", "1 min", "5", "5 min", "15", "15 min", "60", "1 hour"), // minutes
                 Effect.SLIDESHOW);
-        add(NIGHT, "Night mode", "off", choices("off", "Off", "manual", "Manual", "schedule", "Schedule"), Effect.NIGHT);
+        add(NIGHT, "Night mode", "off", choices("off", "Off", "manual", "Manual", "schedule", "Schedule"), Effect.NIGHT, Effect.NIGHT_SCHEDULE);
         add(NIGHT_STRENGTH, "Night strength", "medium", choices("light", "Light", "medium", "Medium", "strong", "Strong"), Effect.NIGHT);
         add(NIGHT_ALL, "Also in other apps (Beta)", "off", OFF_ON, Effect.NIGHT);
-        add(NIGHT_FROM, "Night from", "22", choices("20", "20:00", "21", "21:00", "22", "22:00", "23", "23:00"), Effect.NIGHT);
-        add(NIGHT_UNTIL, "Night until", "6", choices("5", "5:00", "6", "6:00", "7", "7:00", "8", "8:00"), Effect.NIGHT);
+        add(NIGHT_FROM, "Night from", "22", choices("20", "20:00", "21", "21:00", "22", "22:00", "23", "23:00"), Effect.NIGHT, Effect.NIGHT_SCHEDULE);
+        add(NIGHT_UNTIL, "Night until", "6", choices("5", "5:00", "6", "6:00", "7", "7:00", "8", "8:00"), Effect.NIGHT, Effect.NIGHT_SCHEDULE);
         add(DOCK_SIZE, "Dock size", "normal", choices("normal", "Normal", "compact", "Compact"), Effect.DOCK);
         add(DOCK_FIT, "Dynamic dock", "off", OFF_ON, Effect.DOCK);
         add(DOCK_STYLE, "Dock style", "glass", choices("glass", "Glass bar", "tiles", "Separate tiles"), Effect.DOCK);

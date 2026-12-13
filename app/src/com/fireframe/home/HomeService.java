@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
@@ -26,13 +28,13 @@ import android.view.accessibility.AccessibilityWindowInfo;
 public class HomeService extends AccessibilityService {
     // Amazon's menu for a long press on Home (profiles, apps, sleep, mirroring, settings).
     static final String HUD_PACKAGE = "com.amazon.tv.settings.v2";
-    static HomeService running; // for the settings page's night mode, until #6
 
     WindowManager wm;
     HomeScreen overlay;
     OverlayWindow window;
     Takeover takeover;
-    View veil; // night mode over other apps (Look.applyNight): attached only while it is night and the setting is on
+    Night night;
+    View veil; // Night mode over other apps: attached only while it is night and Also in other apps is on
     boolean hudOpen;
     long hudClosedUntil; // while closing, Amazon's menu must not bring ours up again
     // Amazon's launcher sends this, unguarded, from its own goHome. It can reach us a little before the
@@ -43,8 +45,24 @@ public class HomeService extends AccessibilityService {
         }
     };
 
+    // The veil over other apps follows Night: checked on the minute, so it follows the schedule while no home screen
+    // is in front, and at once when Night tells of a moon press or a night Setting change.
+    final Night.Listener nightChanged = this::applyNightVeil;
+    final Handler main = new Handler(Looper.getMainLooper());
+    final Runnable nightTick = new Runnable() {
+        @Override public void run() {
+            applyNightVeil();
+            main.removeCallbacks(this);
+            main.postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
+        }
+    };
+
+    void applyNightVeil() {
+        setNightVeil(night.state(System.currentTimeMillis()).otherAppsAlpha());
+    }
+
     // Dims the whole screen, other apps included, while night mode is on for them. Not attached at all otherwise,
-    // so it costs nothing outside the night. Only added once the overlay exists, so it sits above it.
+    // so it costs nothing outside the night. Only added once the overlay's window is, so it sits above it.
     void setNightVeil(float alpha) {
         if (overlay == null) return;
         if (alpha <= 0) {
@@ -55,8 +73,9 @@ public class HomeService extends AccessibilityService {
             return;
         }
         if (veil == null) {
+            if (!overlay.isAttachedToWindow()) return; // added on a later minute, once the overlay's window is
             View v = new View(this);
-            v.setBackgroundColor(0xFF140A02); // the same warm dark as the overlay's own night veil
+            v.setBackgroundColor(Night.VEIL_COLOR);
             v.setAlpha(alpha);
             WindowManager.LayoutParams vlp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -72,7 +91,6 @@ public class HomeService extends AccessibilityService {
 
     @Override
     protected void onServiceConnected() {
-        running = this;
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         takeover = FireFrameApp.takeover(this);
         overlay = new HomeScreen(this, new HomeScreen.Host() {
@@ -85,20 +103,23 @@ public class HomeService extends AccessibilityService {
                 return true;
             }
             @Override public void finish() {}
-            @Override public void setNightVeil(float alpha) { HomeService.this.setNightVeil(alpha); }
         });
         window = OverlayWindow.accessibility(this, overlay);
-        takeover.plug(window);
+        takeover.plug(window); // attaches the overlay's window: the veil goes above it
+        night = FireFrameApp.night(this);
+        night.listen(nightChanged);
+        nightTick.run();
         registerReceiver(homePressed, new IntentFilter("com.amazon.tv.launcher.HOME_PRESSED"));
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
         unregisterReceiver(homePressed);
+        night.unlisten(nightChanged);
+        main.removeCallbacks(nightTick);
         setNightVeil(0);
         takeover.unplug(window);
         window.detach();
-        running = null;
         return super.onUnbind(intent);
     }
 

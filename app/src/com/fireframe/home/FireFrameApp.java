@@ -67,6 +67,23 @@ public class FireFrameApp extends Application {
         return fetcher;
     }
 
+    private static Night night;
+
+    // The process's one Night mode, on FireFrame's saved values and Settings and the TV's time zone. The App screen,
+    // the Overlay and the accessibility service's veil over other apps share it, so the service hears of a moon
+    // press or a night Setting change at once. Main thread only, like Night itself.
+    static Night night(Context c) {
+        if (night == null) {
+            Context app = c.getApplicationContext();
+            night = new Night(PrefsStore.of(app), PrefsStore.options(app), at -> {
+                java.util.Calendar cal = java.util.Calendar.getInstance(); // the time zone as it is now
+                cal.setTimeInMillis(at);
+                return cal;
+            });
+        }
+        return night;
+    }
+
     static CrashGuard crashGuard(Context c) {
         return new CrashGuard(PrefsStore.of(c));
     }

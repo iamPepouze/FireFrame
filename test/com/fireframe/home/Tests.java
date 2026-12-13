@@ -51,6 +51,7 @@ public class Tests {
         SettingsMenuTests.run();
         JsonTests.run();
         FetcherTests.run();
+        NightTests.run();
 
         // Pictures of the day
         check("1920x1080 is a wallpaper", Pictures.suitable(1920, 1080));
@@ -60,17 +61,6 @@ public class Tests {
         check("widen swaps the width in a thumbnail address",
                 Pictures.widen("https://upload.wikimedia.org/x/thumb/a/b/Name.jpg/640px-Name.jpg", 1920)
                         .equals("https://upload.wikimedia.org/x/thumb/a/b/Name.jpg/1920px-Name.jpg"));
-
-        // NightMath (the night schedule)
-        check("23:00 is night from 22 to 6", NightMath.inWindow(23, 22, 6));
-        check("0:00 and 3:00 are night from 22 to 6", NightMath.inWindow(0, 22, 6) && NightMath.inWindow(3, 22, 6));
-        check("22:00 is the first night hour", NightMath.inWindow(22, 22, 6));
-        check("6:00 is already day", !NightMath.inWindow(6, 22, 6));
-        check("noon and 21:00 are day", !NightMath.inWindow(12, 22, 6) && !NightMath.inWindow(21, 22, 6));
-        check("the other choices: 20 to 8", NightMath.inWindow(20, 20, 8) && NightMath.inWindow(7, 20, 8) && !NightMath.inWindow(8, 20, 8) && !NightMath.inWindow(19, 20, 8));
-        check("a window inside one day", NightMath.inWindow(13, 12, 14) && !NightMath.inWindow(14, 12, 14) && !NightMath.inWindow(11, 12, 14));
-        check("every hour is day or night, never both ends open",
-                java.util.stream.IntStream.range(0, 24).filter(h -> NightMath.inWindow(h, 22, 6)).count() == 8);
 
         // ReleaseCheck (what a v* tag must agree with before CI makes a Release draft)
         check("a tag that differs from versionName fails, saying so",
