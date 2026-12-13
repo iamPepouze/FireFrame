@@ -56,6 +56,9 @@ final class OverlayWindow implements Takeover.Window {
         return added;
     }
 
+    // The window is on the screen (shown or hidden): a window added after it goes above it.
+    boolean attached() { return added; }
+
     // The service is stopping: off the screen.
     void detach() {
         if (added) wm.removeViewImmediate(screen);

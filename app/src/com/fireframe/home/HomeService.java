@@ -48,12 +48,12 @@ public class HomeService extends AccessibilityService {
     // The veil over other apps follows Night: checked on the minute, so it follows the schedule while no home screen
     // is in front, and at once when Night tells of a moon press or a night Setting change.
     final Night.Listener nightChanged = this::applyNightVeil;
-    final Handler main = new Handler(Looper.getMainLooper());
+    final Handler nightTimer = new Handler(Looper.getMainLooper());
     final Runnable nightTick = new Runnable() {
         @Override public void run() {
             applyNightVeil();
-            main.removeCallbacks(this);
-            main.postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
+            nightTimer.removeCallbacks(this);
+            nightTimer.postDelayed(this, 60000 - System.currentTimeMillis() % 60000);
         }
     };
 
@@ -73,7 +73,7 @@ public class HomeService extends AccessibilityService {
             return;
         }
         if (veil == null) {
-            if (!overlay.isAttachedToWindow()) return; // added on a later minute, once the overlay's window is
+            if (!window.attached()) return; // added on a later minute, once the overlay's window is
             View v = new View(this);
             v.setBackgroundColor(Night.VEIL_COLOR);
             v.setAlpha(alpha);
@@ -116,7 +116,7 @@ public class HomeService extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         unregisterReceiver(homePressed);
         night.unlisten(nightChanged);
-        main.removeCallbacks(nightTick);
+        nightTimer.removeCallbacks(nightTick);
         setNightVeil(0);
         takeover.unplug(window);
         window.detach();

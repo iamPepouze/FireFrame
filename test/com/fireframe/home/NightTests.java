@@ -184,10 +184,11 @@ final class NightTests {
         n.toggle(at(0, 23));
         int before = store.writes;
         for (int h = 0; h < 48; h++) n.state(at(0, h));
+        check("state() makes no Store writes, also past an override's end", store.writes == before);
         store.put("night_ov", "on1");
         before = store.writes;
         n.state(at(0, 12));
-        check("state() makes no Store writes, even past an override's end or on an old value", store.writes == before);
+        check("state() makes no Store writes on an old value", store.writes == before);
     }
 
     static void listeners() {
