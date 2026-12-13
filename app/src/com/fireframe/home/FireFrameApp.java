@@ -3,6 +3,8 @@ package com.fireframe.home;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.Toast;
 
@@ -46,6 +48,23 @@ public class FireFrameApp extends Application {
     static Dock dock(Context c) {
         if (dock == null) dock = new Dock(PrefsStore.of(c.getApplicationContext()));
         return dock;
+    }
+
+    private static Fetcher fetcher;
+
+    // The process's one Fetcher, on the network, FireFrame's saved values and Settings, the wall clock, a new
+    // thread per fetch and the main thread. The App screen and the Overlay share it, so a source is fetched once
+    // for both. Main thread only, like Fetcher itself.
+    static Fetcher fetcher(Context c) {
+        if (fetcher == null) {
+            Context app = c.getApplicationContext();
+            String installed;
+            try { installed = Updater.installed(app); } catch (Exception e) { installed = "0"; }
+            Handler main = new Handler(Looper.getMainLooper());
+            fetcher = new Fetcher(new NetHttp(), PrefsStore.of(app), PrefsStore.options(app), System::currentTimeMillis,
+                    r -> new Thread(r).start(), main::post, new Daily.Files(app), Updater.latest(app), installed);
+        }
+        return fetcher;
     }
 
     static CrashGuard crashGuard(Context c) {

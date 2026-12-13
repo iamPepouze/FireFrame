@@ -59,9 +59,9 @@ final class SettingsPages {
             @Override void open(View v) {
                 checkStatus = L.t("Checking…");
                 settingsRefresh.run();
-                Updater.checkNow(s.ctx, (state, version) -> {
-                    checkStatus = state == Updater.FAILED ? L.t("Check failed")
-                            : state == Updater.AVAILABLE ? String.format(L.t("Update available: %s"), version) : L.t("Up to date");
+                s.fetcher.checkForUpdates((state, version) -> {
+                    checkStatus = state == Fetcher.FAILED ? L.t("Check failed")
+                            : state == Fetcher.AVAILABLE ? String.format(L.t("Update available: %s"), version) : L.t("Up to date");
                     settingsRefresh.run();
                 });
             }
@@ -177,21 +177,22 @@ final class SettingsPages {
     // "" when cleared, or null if there was no such city or no connection.
     void setCity(final String city, final Done done) {
         if (city.isEmpty() || city.equalsIgnoreCase("off")) {
-            s.prefs.edit().remove(Options.WEATHER_CITY).remove("weather_lat").remove("weather_lon").putLong("weather_at", 0).apply();
+            s.prefs.edit().remove(Options.WEATHER_CITY).remove("weather_lat").remove("weather_lon").remove("weather_at").apply();
             s.look.updateDateLine();
             if (done != null) done.done("");
             return;
         }
         new Thread(() -> {
             String[] found = null;
-            try { found = Weather.lookup(city); } catch (Exception e) { /* offline: found stays null */ }
+            try { found = Weather.lookup(new NetHttp(), city); } catch (Exception e) { /* offline: found stays null */ }
             final String[] r = found;
             s.post(() -> {
                 if (r != null) {
-                    // Picking a city is a clear sign you want the weather, so it turns on.
+                    // Picking a city is a clear sign you want the weather, so it turns on. The last city's reading
+                    // goes, so it isn't shown for the new one.
                     s.prefs.edit().putString(Options.WEATHER_CITY, r[0]).putString("weather_lat", r[1])
-                            .putString("weather_lon", r[2]).putString(Options.WEATHER, "on").putLong("weather_at", 0).apply();
-                    Weather.tried = 0;
+                            .putString("weather_lon", r[2]).putString(Options.WEATHER, "on").remove("weather_at").apply();
+                    s.fetcher.fetchNow(Fetcher.Source.WEATHER);
                     s.tick.run();
                 }
                 if (done != null) done.done(r == null ? null : r[0]);
