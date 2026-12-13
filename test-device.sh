@@ -173,11 +173,15 @@ assert_dump() {
 }
 
 # Tap a top button until $3 (|-separated texts) is on screen: the first tap only focuses a button when
-# another one had the focus, the second one clicks it. Never more than two taps.
+# another one had the focus, the second one clicks it. Never more than two taps. The screen is read after each
+# tap, with read_screen: check what opened with assert_seen, which doesn't read it again. False if $3 never showed.
 tap_open() {
   tap "$1" "$2"; sleep 1.5
-  has_any "$(screen_text)" "$3" && return 0
+  read_screen
+  has_any "$SCREEN" "$3" && return 0
   tap "$1" "$2"; sleep 1.5
+  read_screen
+  has_any "$SCREEN" "$3"
 }
 
 # PASS if none of the texts was on screen at the last read_screen.
@@ -313,54 +317,108 @@ back_to_fireframe() {
 }
 
 # Gear, then OK on the menu's first entry only: "Amazon home screen" in the same menu would leave FireFrame.
+# The menu is checked on tap_open's read of it.
 open_settings() {
   tap_open 1742 94 "FireFrame settings|FireFrame-Einstellungen"
-  assert_text "FireFrame settings|FireFrame-Einstellungen" || return 1
+  assert_seen "FireFrame settings|FireFrame-Einstellungen" || return 1
   key KEYCODE_DPAD_CENTER
 }
 
-# Open a settings page: the Settings page itself for 0, else the page on row $1 + 1 of it. PASS if its title,
-# one of the |-separated texts $2, is on screen.
-open_page() {
-  open_settings || return 1
-  if [ "$1" -gt 0 ]; then keys KEYCODE_DPAD_DOWN "$1"; key KEYCODE_DPAD_CENTER; fi
-  read_screen
-  assert_title "$2"
-}
+# Print the titles of the open pages at the last read_screen on one line: "Night mode, Settings".
+titles_line() { printf '%s\n' "$TITLES" | paste -sd, - | sed 's/,/, /g'; }
 
 # Back $1 times, once per open page. PASS if no settings page is left and FireFrame is in front: its home screen.
 back_home() {
   keys KEYCODE_BACK "$1"
   read_screen
-  [ -z "$TITLES" ] || { echo "    page still open: $(printf '%s\n' "$TITLES" | paste -sd, - | sed 's/,/, /g')"; return 1; }
+  [ -z "$TITLES" ] || { echo "    page still open: $(titles_line)"; return 1; }
   assert_front $PKG
 }
 
-# A settings page opens, and Back returns home: "page_round_trip ROW TITLES BACKS", as open_page and back_home take them.
-page_round_trip() { open_page "$1" "$2" && back_home "$3"; }
+# The row of the Settings page that has the focus, counted from 0, while ON_SETTINGS is 1: the run visits the
+# Settings page once and opens its sub pages from there. Back from a sub page gives the focus back to the row that
+# opened it (HomeScreen.closeLayer): ROW counts on that. If it ever changes, OK lands on another row, and rows that
+# aren't pages change a setting, so the sub page checks keep to page rows and check the title that opened.
+ON_SETTINGS=0 ROW=0
+
+# Open the Settings page from the gear menu. PASS if its title is on screen; its first row has the focus.
+open_settings_page() {
+  ON_SETTINGS=0 ROW=0
+  open_settings || return 1
+  read_screen
+  assert_title "Settings|Einstellungen" || return 1
+  ON_SETTINGS=1
+}
+
+# False, and says so, if the Settings page is not open: a sub page check then sends no key at all.
+on_settings() {
+  [ "$ON_SETTINGS" = 1 ] && return 0
+  echo "    Settings page not open"
+  return 1
+}
+
+# Move the focus to row $1 of the Settings page, from the row that has it.
+focus_row() {
+  if [ "$1" -gt "$ROW" ]; then keys KEYCODE_DPAD_DOWN $(($1 - ROW))
+  elif [ "$1" -lt "$ROW" ]; then keys KEYCODE_DPAD_UP $((ROW - $1)); fi
+  ROW=$1
+}
+
+# Open the sub page on row $1 of the Settings page. PASS if its title, one of the |-separated texts $2, is on screen.
+open_sub_page() {
+  on_settings || return 1
+  focus_row "$1"
+  key KEYCODE_DPAD_CENTER
+  read_screen
+  assert_title "$2"
+}
+
+# Back from a sub page. PASS if the Settings page is the only page left open.
+back_to_settings() {
+  key KEYCODE_BACK
+  read_screen
+  case "$TITLES" in *"
+"*) echo "    pages open: $(titles_line)"; return 1 ;; esac
+  assert_title "Settings|Einstellungen"
+}
+
+# A sub page opens from the Settings page, and Back returns to it: "sub_page_round_trip ROW TITLES", as
+# open_sub_page takes them.
+sub_page_round_trip() { open_sub_page "$1" "$2" && back_to_settings; }
+
+# The Dock and apps page, the 8th row, opens and Back returns to the Settings page. On the way, remember how Down
+# opens all apps is set, the 5th row, on screen as the page opens: section 7 turns it off for Move mode and puts
+# it back. It is Off by default.
+dock_round_trip() {
+  open_sub_page 7 "Dock and apps|Dock und Apps" || return 1
+  DOWN_WAS=$(row_value "Down opens all apps|Nach unten öffnet alle Apps")
+  back_to_settings
+}
+
+# Remember how Quick menu (Beta) is set, the 11th row: section 6 turns it on for its checks and puts it back. It
+# is Off by default. Then one Back: PASS if it returns home.
+settings_back_home() {
+  on_settings || return 1
+  focus_row 10 # no OK on these rows: Language would switch the language
+  read_screen
+  HUD_WAS=$(row_value "Quick menu|Schnellmenü")
+  ON_SETTINGS=0
+  back_home 1
+}
+
+# Run a check on the Settings page, as check takes it. If it fails, go Home and open the Settings page again, so
+# a sub page that didn't open or close hides none of the checks after it.
+settings_check() {
+  check "$@" && return 0
+  home
+  open_settings_page >/dev/null
+  return 1
+}
 
 # The value shown next to a settings row at the last read_screen: the text after its title, one of the
 # |-separated texts $1. Empty if the row wasn't on screen.
 row_value() {
   printf '%s\n' "$SCREEN" | grep -A1 -E "^($1)" | sed -n 2p
-}
-
-# The Settings page opens and Back returns home. On the way, remember how Quick menu (Beta) is set, the 11th row:
-# section 6 turns it on for its checks and puts it back. It is Off by default.
-settings_round_trip() {
-  open_page 0 "Settings|Einstellungen" || return 1
-  keys KEYCODE_DPAD_DOWN 10 # no OK on these rows: Language would switch the language
-  read_screen
-  HUD_WAS=$(row_value "Quick menu|Schnellmenü")
-  back_home 1
-}
-
-# The Dock and apps page opens and Back returns home. On the way, remember how Down opens all apps is set, the
-# 5th row, on screen as the page opens: section 7 turns it off for Move mode and puts it back. It is Off by default.
-dock_round_trip() {
-  open_page 7 "Dock and apps|Dock und Apps" || return 1
-  DOWN_WAS=$(row_value "Down opens all apps|Nach unten öffnet alle Apps")
-  back_home 2
 }
 
 # The Setup guide opens with the intent that fireframe.sh setup uses, and Back closes it. Only Back is pressed, so
@@ -398,18 +456,18 @@ check "Home never shows Amazon's home screen" no_amazon_home
 check "Home opens FireFrame" assert_front $PKG
 ensure_front
 
-# 3. Settings pages: each opens, and Back returns home. Their rows are checked by the unit tests
-#    (SettingsMenuTests). Night mode is the 7th row of the Settings page, Dock and apps the 8th.
-check "settings page opens, Back returns home" settings_round_trip || home
-ensure_front
-check "night mode page opens, Back returns home" page_round_trip 6 "Night mode|Nachtmodus" 2 || home
-ensure_front
-check "dock and apps page opens, Back returns home" dock_round_trip || home
+# 3. Settings pages, in one visit: the Settings page opens, each sub page opens from it and Back returns to it,
+#    then one more Back returns home. Their rows are checked by the unit tests (SettingsMenuTests). Night mode is
+#    the 7th row of the Settings page, Dock and apps the 8th.
+settings_check "settings page opens" open_settings_page
+settings_check "night mode page opens, Back returns to settings" sub_page_round_trip 6 "Night mode|Nachtmodus"
+settings_check "dock and apps page opens, Back returns to settings" dock_round_trip
+check "Back from the settings page returns home" settings_back_home || home
 ensure_front
 
 # 5. The grid button opens the app drawer. Back closes it.
 tap_open 1642 94 "Apps"
-check "app drawer opens" assert_text "Apps"
+check "app drawer opens" assert_seen "Apps"
 key KEYCODE_BACK; sleep 1
 ensure_front
 
